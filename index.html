@@ -4,6 +4,8 @@
 
 
 
+
+
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nara Marketplace</title><style>
@@ -27,6 +29,60 @@
 .orders-panel #adminOrders{max-height:490px;overflow:auto}.dashboard-content .admin-row{padding:13px 0;border-bottom:1px solid #edf0ed;font-size:10px;color:#515b54;align-items:center}.dashboard-content .admin-row:last-child{border-bottom:0}.dashboard-content .admin-row b{font-size:10px;color:#29332d;line-height:1.8}.dashboard-content .admin-row small{font-size:8px;color:#929992;line-height:2}.dashboard-content .admin-row select,.dashboard-content .admin-row button{border:1px solid #e4e8e4;border-radius:4px;background:#fff;color:#59645c;padding:7px;font-size:9px}.dashboard-content .admin-row button:hover{border-color:#b59a72;color:#806b4e}.inventory-panel #adminProducts .admin-row{display:flex;justify-content:space-between;gap:12px}.dashboard-footer{display:flex;justify-content:space-between;gap:15px;padding:14px 2px 8px;color:#9aa19b;font-size:9px}
 @media(max-width:1050px){.dashboard-sidebar{width:205px}.dashboard-main{margin-left:205px;width:calc(100% - 205px)}.dashboard-columns{grid-template-columns:1fr}.orders-panel #adminOrders{max-height:380px}}
 @media(max-width:650px){.dashboard-sidebar{position:static;width:100%;height:auto;padding:13px 15px;display:grid;grid-template-columns:1fr auto;align-items:center}.dashboard-brand{font-size:23px;margin:0}.sidebar-label,.sidebar-bottom{display:none}.dashboard-sidebar .side-link{display:none}.dashboard-sidebar:after{content:"ADMIN";font-size:8px;letter-spacing:1.5px;color:#c5a77b}.dashboard-main{margin:0;width:100%}.dashboard-topbar{height:60px;padding:0 5%}.dashboard-content{padding:27px 5% 15px}.dashboard-heading{align-items:flex-start;flex-direction:column}.dashboard-heading h1{font-size:31px}.dashboard-content .metrics{grid-template-columns:1fr;gap:9px}.dashboard-content .metric{min-height:85px;padding:15px 17px}.dashboard-content .metric strong{font-size:23px;margin-top:7px}.dashboard-columns{grid-template-columns:1fr}.dashboard-content .admin-card{padding:15px}.product-form .form-pair{gap:8px}.dashboard-content .admin-row{flex-wrap:wrap}.dashboard-footer{font-size:8px}}
+
+
+/* NARA MERCHANT CONSOLE — professional commerce dashboard */
+.admin-page{background:#f4f6f5;color:#1f2924;font-family:'DM Sans',sans-serif}
+.dashboard-sidebar{width:252px;background:#172923;padding:28px 18px}
+.dashboard-brand{font-size:30px;margin:0 0 48px 10px;letter-spacing:1px}
+.sidebar-label{margin-left:13px;color:#8fa197;font-size:9px}
+.side-link{padding:13px 14px;border-radius:9px;font-size:12px;color:#c4d0c9}
+.side-link.active,.side-link:hover{background:#2b4037;box-shadow:inset 3px 0 #c6a77c}
+.sidebar-bottom{padding-top:18px}.admin-avatar{background:#c9ae86}
+.dashboard-main{margin-left:252px;width:calc(100% - 252px);background:#f4f6f5}
+.dashboard-topbar{height:72px;padding:0 4%;box-shadow:0 2px 10px #16251d08}
+.dashboard-content{max-width:1500px;padding:34px 4% 24px}
+.dashboard-heading{align-items:center;margin-bottom:24px}
+.dashboard-heading h1{font:600 34px 'DM Sans',sans-serif;letter-spacing:-1.2px}
+.dashboard-heading p:not(.eyebrow){font-size:12px;color:#818d85}
+.dashboard-jump{display:inline-flex;align-items:center;background:#20382e;color:#fff;border:0;border-radius:7px;padding:12px 15px;font-size:10px}
+.dashboard-content .metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:18px}
+.dashboard-content .metric{min-height:128px;border:1px solid #e6ebe7;border-radius:12px;padding:20px 21px;box-shadow:0 4px 18px #17292308}
+.dashboard-content .metric:before{display:none}
+.dashboard-content .metric small{font-size:10px;letter-spacing:.4px;text-transform:uppercase}
+.dashboard-content .metric strong{font-size:29px;letter-spacing:-.8px;margin-top:14px}
+.dashboard-columns{grid-template-columns:minmax(300px,.82fr) minmax(0,1.4fr);gap:17px}
+.dashboard-content .admin-card{border:1px solid #e6ebe7;border-radius:12px;padding:21px;box-shadow:0 4px 18px #17292307}
+.panel-heading{align-items:center;margin-bottom:20px}
+.panel-heading h2{font-size:14px;font-weight:700}
+.panel-heading p{font-size:10px;line-height:1.5}
+.panel-icon{background:#f3f0e9;border-radius:9px;width:36px;height:36px}
+.panel-tag{border:1px solid #ece8df;background:#faf9f6;color:#927c5d;font-weight:700}
+.product-form label{font-size:10px;font-weight:600;color:#59665e;margin:13px 0}
+.product-form input,.product-form select{border:1px solid #e1e7e2;border-radius:7px;padding:11px 12px;font-size:11px;outline:none;transition:.2s}
+.product-form input:focus,.product-form select:focus{border-color:#9baf9f;box-shadow:0 0 0 3px #dfe9e2}
+.form-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.save-product{width:100%;border:0;border-radius:7px;background:#20382e;color:#fff;padding:13px 15px;font-size:11px;font-weight:700;display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+.save-product:hover{background:#314c3f}
+.orders-panel #adminOrders{max-height:470px;overflow:auto}
+.dashboard-content .admin-row{padding:14px 0;border-bottom:1px solid #edf0ed;gap:10px}
+.orders-panel .admin-row{display:grid;grid-template-columns:minmax(120px,1fr) auto auto;align-items:center}
+.dashboard-content .admin-row b{font-size:10px}
+.dashboard-content .admin-row select,.dashboard-content .admin-row button{border-radius:6px;padding:8px 9px;font-size:9px}
+.dashboard-content .admin-row button{font-weight:700;color:#3d594b}
+.inventory-panel{margin-top:0!important}
+.inventory-panel #adminProducts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.inventory-panel #adminProducts .admin-row{border:1px solid #edf0ed;border-radius:9px;padding:10px;display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:center;gap:11px;background:#fff}
+.inventory-thumb{width:54px;height:54px;border-radius:7px;object-fit:cover;background:#f1f3f1}
+.inventory-info{min-width:0}.inventory-info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px!important}
+.inventory-info small{display:block;font-size:9px!important;line-height:1.7!important}
+.stock-pill{display:inline-block;margin-top:4px;padding:3px 6px;border-radius:20px;background:#edf5ef;color:#42704f;font-size:8px;font-weight:700}
+.stock-pill.low{background:#fff3e5;color:#9a642c}.stock-pill.digital{background:#f0edfa;color:#7560a1}
+.inventory-panel #adminProducts .admin-row button{padding:7px 9px;border-radius:6px}
+.dashboard-footer{border-top:1px solid #e6ebe7;margin-top:20px;padding-top:17px}
+@media(max-width:1050px){.dashboard-sidebar{width:215px}.dashboard-main{margin-left:215px;width:calc(100% - 215px)}.dashboard-columns{grid-template-columns:1fr}.inventory-panel #adminProducts{grid-template-columns:1fr 1fr}}
+@media(max-width:650px){.dashboard-sidebar{width:100%;background:#172923}.dashboard-main{margin:0;width:100%}.dashboard-content{padding:24px 5%}.dashboard-content .metrics{grid-template-columns:1fr 1fr}.dashboard-content .metric{min-height:100px}.dashboard-heading h1{font-size:28px}.dashboard-jump{align-self:flex-start}.orders-panel .admin-row{grid-template-columns:1fr auto}.orders-panel .admin-row button{grid-column:2}.inventory-panel #adminProducts{grid-template-columns:1fr}.inventory-panel #adminProducts .admin-row{grid-template-columns:48px minmax(0,1fr) auto}.inventory-thumb{width:48px;height:48px}}
+@media(max-width:390px){.dashboard-content .metrics{grid-template-columns:1fr}.form-pair{grid-template-columns:1fr}}
 
 </style></head>
 <body>
@@ -54,12 +110,12 @@
     <div class="sidebar-bottom"><div class="admin-avatar">N</div><div><strong>Store admin</strong><small>Nara Marketplace</small></div></div>
   </aside>
   <main class="dashboard-main">
-    <header class="dashboard-topbar"><div><span class="topbar-kicker">NARA / MANAGEMENT</span><strong>Store dashboard</strong></div><button class="back-store" id="backStore"><span>↖</span> Back to store</button></header>
+    <header class="dashboard-topbar"><div><span class="topbar-kicker">NARA / MANAGEMENT</span><strong>Merchant workspace</strong></div><button class="back-store" id="backStore"><span>↖</span> Back to store</button></header>
     <div class="admin-content dashboard-content" id="dashboardOverview">
-      <div class="dashboard-heading"><div><p class="eyebrow">YOUR BUSINESS AT A GLANCE</p><h1>Overview</h1><p>Here’s what’s happening with your store today.</p></div><a class="dashboard-jump" href="#dashboardProducts">Manage products <span>↗</span></a></div>
+      <div class="dashboard-heading"><div><p class="eyebrow">YOUR BUSINESS AT A GLANCE</p><h1>Overview</h1><p>A clear view of your catalogue, customer orders and store performance.</p></div><a class="dashboard-jump" href="#dashboardProducts">View product catalogue <span>↗</span></a></div>
       <div class="metrics" id="metrics"></div>
       <div class="dashboard-columns">
-        <section class="admin-card product-editor"><div class="panel-heading"><div><span class="panel-icon">＋</span><div><h2>Add a product</h2><p>Create a new item for your collection.</p></div></div><span class="panel-tag">CATALOGUE</span></div>
+        <section class="admin-card product-editor"><div class="panel-heading"><div><span class="panel-icon">＋</span><div><h2>Add a product</h2><p>Add a product to your live storefront.</p></div></div><span class="panel-tag">CATALOGUE</span></div>
           <form id="productForm" class="product-form">
             <label>Product name<input name="name" placeholder="e.g. Everyday tote bag" required></label>
             <label>Description<input name="description" placeholder="A short product description"></label>
@@ -68,13 +124,14 @@
             <label>Image URL<input name="image" placeholder="https://…"></label><button class="save-product" type="submit">Save product <span>↗</span></button>
           </form>
         </section>
-        <section class="admin-card orders-panel" id="dashboardOrders"><div class="panel-heading"><div><span class="panel-icon">▤</span><div><h2>Recent orders</h2><p>Review and update customer orders.</p></div></div><span class="panel-tag">ORDERS</span></div><div id="adminOrders">Loading…</div></section>
+        <section class="admin-card orders-panel" id="dashboardOrders"><div class="panel-heading"><div><span class="panel-icon">▤</span><div><h2>Recent orders</h2><p>Track purchases and manage fulfilment.</p></div></div><span class="panel-tag">ORDERS</span></div><div id="adminOrders">Loading…</div></section>
       </div>
-      <section class="admin-card inventory-panel" id="dashboardProducts"><div class="panel-heading"><div><span class="panel-icon">◇</span><div><h2>Product inventory</h2><p>Keep your store collection up to date.</p></div></div><span class="panel-tag">INVENTORY</span></div><div id="adminProducts"></div></section>
+      <section class="admin-card inventory-panel" id="dashboardProducts"><div class="panel-heading"><div><span class="panel-icon">◇</span><div><h2>Product inventory</h2><p>Your active products, pricing and stock levels.</p></div></div><span class="panel-tag">LIVE CATALOGUE</span></div><div id="adminProducts"></div></section>
       <footer class="dashboard-footer"><span>© 2026 Nara Marketplace</span><span>Made for thoughtful shopping.</span></footer>
     </div>
   </main>
 </div>
 <div class="toast" id="toast"></div><script src="./app.js"></script></body></html>
+
 
 
