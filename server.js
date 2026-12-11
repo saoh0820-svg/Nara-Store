@@ -1,6 +1,4 @@
 
-
-
 require('dotenv').config();
 const express = require('express');
 const helmet = require('helmet');
@@ -296,7 +294,6 @@ initializeDatabase().then(() => {
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
-You're using the free version of ChatGPT. Upgrade for advanced models, better memory, and higher-quality image creation.
 
 
 
