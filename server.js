@@ -13,7 +13,10 @@ const { z } = require('zod');
 const path = require('path');
 
 const app = express();
-const PORT = Number(process.env.PORT) || 10000;
+const PORT = Number(process.env.PORT) || 3000;
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+  throw new Error('PORT must be a valid TCP port number.');
+}
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET || JWT_SECRET.length < 32) throw new Error('Set JWT_SECRET to a random value at least 32 characters long.');
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
@@ -286,13 +289,14 @@ app.use((err, req, res, next) => {
 });
 
 initializeDatabase().then(() => {
- const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Nara Marketplace listening on port ${PORT}`);
-});
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Nara Marketplace listening on port ${PORT}`);
+  });
   const shutdown = () => server.close(async () => { await pool.end(); process.exit(0); });
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
+You're using the free version of ChatGPT. Upgrade for advanced models, better memory, and higher-quality image creation.
 
 
 
