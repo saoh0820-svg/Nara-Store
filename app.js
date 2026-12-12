@@ -1,15 +1,17 @@
 
 
-
-
-
-
-
-
 const $=s=>document.querySelector(s);
 let products=[],cart=JSON.parse(localStorage.getItem("nara_cart")||"[]"),user=null,category="All",authMode="login";
 const money=n=>"$"+Number(n).toFixed(2);
-async function api(url,opts={}){const r=await fetch(url,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(opts.headers||{})},...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Request failed");return d}
+const API_BASE = "https://nara-store.onrender.com";
+async function api(url,opts={}){
+  const headers={...(opts.headers||{})};
+  if(opts.body && !headers["Content-Type"]) headers["Content-Type"]="application/json";
+  const r=await fetch(`${API_BASE}${url}`,{...opts,credentials:"include",headers});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||`Request failed (${r.status})`);
+  return d;
+}
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2600)}
 function escapeHTML(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 async function loadProducts(){products=await api("/api/products");renderProducts()}
