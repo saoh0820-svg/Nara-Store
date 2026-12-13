@@ -1,3 +1,11 @@
+
+
+
+
+
+
+
+
 require('dotenv').config();
 const express = require('express');
 const helmet = require('helmet');
@@ -7,7 +15,6 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
 const { z } = require('zod');
-const path = require('path');
 const crypto = require('crypto');
 const { Resend } = require('resend');
 
@@ -213,7 +220,6 @@ app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 250, standardHeaders: true, legacyHeaders: false }));
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many authentication attempts. Please try again later.' } });
-app.use(express.static(path.join(__dirname, 'public')));
 
 const signToken = user => jwt.sign({ id: String(user.id), email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
 function auth(req, res, next) {
@@ -234,6 +240,8 @@ function admin(req, res, next) {
 const safeUser = u => ({ id: String(u.id), email: u.email, role: u.role });
 const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const idSchema = z.string().regex(/^\d+$/);
+
+app.get('/', (req, res) => res.json({ service: 'Nara Marketplace API', status: 'running', health: '/api/health' }));
 
 app.get('/api/health', asyncRoute(async (req, res) => {
   await pool.query('SELECT 1');
@@ -505,7 +513,6 @@ app.delete('/api/admin/products/:id', auth, admin, asyncRoute(async (req, res) =
 }));
 app.get('/api/admin/settings', auth, admin, (req, res) => res.json({ storeName:process.env.STORE_NAME||'Nara Marketplace', currency:process.env.CURRENCY||'USD', paymentMethods:['Cash on Delivery','ABA / KHQR (manual confirmation)','Bank transfer (manual confirmation)','PayPal (integration required)','Stripe (integration required)'] }));
 
-app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.use((err, req, res, next) => {
   console.error(err);
   if (res.headersSent) return next(err);
@@ -520,6 +527,8 @@ initializeDatabase().then(() => {
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
+
+
 
 
 
