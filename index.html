@@ -1,17 +1,59 @@
+I want here have 2 section 
+- Admin Dashboard (Modify Product add, remove , set price....etc)
+- User Dashboard (User shopping)
+Now I see Admin dashboard Bag 0  . Please add User Dashboard
+Worked for 1m 32s
+I found the issue in your latest Nara Store frontend code. The Customer Dashboard was already partially created, but the Admin Dashboard did not have a proper navigation button to switch to the shopping interface.
 
+I've updated the frontend to provide two separate dashboards.
+New Nara Store dashboard structure
+1. Admin Dashboard
+Admin only
+- Add products
+- Manage product inventory
+- Archive/remove products
+- Manage customer orders
+- View store statistics
+  
+  2. User Dashboard
+  
+  Shopping
+- Browse available products
+- View product descriptions and prices
+- Add products to shopping bag
+- Place orders
+- View personal order history
+Important: Admin accounts can switch between both dashboards. Regular customer accounts only see the shopping dashboard.
+Download the updated files
+index.html.txt
+Updated dashboard layout and navigation
+Updated
+Download index.html.txt⁠
+app.js.txt
+Updated dashboard switching and customer routing
+Updated
+Download app.js.txt⁠
+How to update GitHub
+1. Replace your existing index.html with the downloaded HTML.
+2. Replace your existing app.js with the downloaded JavaScript.
+3. Keep your existing styles.css.
+4. Commit and push both files.
+5. Refresh your website.
+Your website: Nara Store
 
+I also checked the updated JavaScript syntax successfully.
 
-
-
-
-
+Note: This update fixes dashboard separation and navigation. Full inline product editing and price modification still need to be implemented separately.
+index.html.txtDocumentapp.js.txtDocument
+      index.html
+ Exit full view
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nara Marketplace</title>
 <style>
 .user-page{min-height:100vh;background:#f7f5f1;color:#222}
 .user-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px clamp(18px,5vw,72px);background:#fff;border-bottom:1px solid #e9e5de}
-.user-nav-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.user-nav-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}\n.admin-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px clamp(18px,5vw,72px);background:#fff;border-bottom:1px solid #e9e5de}\n.admin-nav-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}\n.dashboard-switch{border:1px solid #d9dfd9;background:#f7f8f6;color:#263a30;border-radius:7px;padding:10px 14px;font-weight:700;cursor:pointer}\n.dashboard-switch:hover{background:#eaf0eb}
 .user-content{max-width:1180px;margin:0 auto;padding:42px clamp(18px,4vw,48px) 70px}
 .user-content>h1{font-size:clamp(32px,5vw,52px);margin:8px 0 28px}
 .user-panel{background:#fff;border:1px solid #e9e5de;border-radius:16px;padding:24px;margin:22px 0;box-shadow:0 8px 28px rgba(25,20,10,.04)}
@@ -51,7 +93,7 @@
 <div class="user-page hidden" id="userPage">
   <div class="user-nav">
     <a class="brand" href="./">NARA<span>.</span></a>
-    <div class="user-nav-actions"><span id="userWelcome"></span><button class="dark" id="userCartBtn">Bag <b id="userCartCount">0</b></button><button class="ghost" id="userBackStore">Back to store</button><button class="dark" id="userSignOut">Sign out</button></div>
+    <div class="user-nav-actions"><span id="userWelcome"></span><button class="dashboard-switch hidden" id="userAdminDashboard" type="button">Admin Dashboard</button><button class="dark" id="userCartBtn">Bag <b id="userCartCount">0</b></button><button class="ghost" id="userBackStore">Back to store</button><button class="dark" id="userSignOut">Sign out</button></div>
   </div>
   <div class="user-content">
     <p class="eyebrow">MY NARA ACCOUNT</p><h1>Your dashboard</h1>
@@ -62,8 +104,11 @@
 
 <div class="shade" id="cartShade"><aside class="drawer"><div class="drawer-head"><h2>Your bag</h2><button class="x" data-close="cartShade">×</button></div><div id="cartLines"></div><div class="cart-total"><span>Subtotal</span><b id="subtotal">$0.00</b></div><p class="hint">Shipping for physical products is calculated at checkout.</p><button class="dark full" id="checkoutBtn">Continue to checkout</button><div id="checkout" class="checkout hidden"><h3>Checkout details</h3><form id="orderForm"><label>Full name<input name="customerName" required minlength="2"></label><label>Email<input name="email" type="email" required></label><label>Payment method<select name="paymentMethod"><option value="cash_on_delivery">Cash on Delivery</option><option value="aba_khqr">ABA / KHQR</option><option value="bank_transfer">Bank transfer</option><option value="paypal">PayPal</option><option value="stripe">Card (Stripe)</option></select></label><p class="hint">Online payment methods require merchant integration. Your order will be recorded as pending until payment is confirmed.</p><button class="dark full" type="submit">Place order</button></form></div></aside></div>
 <div class="shade" id="authShade"><aside class="drawer"><div class="drawer-head"><h2 id="authTitle">Welcome back</h2><button class="x" data-close="authShade">×</button></div><form id="authForm"><label>Email<input name="email" type="email" required autocomplete="email"></label><label id="authPasswordLabel">Password<input name="password" type="password" required minlength="10" autocomplete="current-password"></label><button class="dark full" id="authSubmit">Sign in</button></form><form id="verificationForm" class="hidden"><label>Email<input id="verifyEmail" type="email" readonly></label><label>6-digit verification code<input id="verificationCode" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" minlength="6" autocomplete="one-time-code" required></label><button class="dark full" type="submit">Verify email</button></form><button class="text-button" id="toggleAuth">Create an account</button><button class="text-button hidden" id="resendCode" type="button">Resend verification code</button><p class="hint" id="authMessage" aria-live="polite"></p></aside></div>
-<div class="admin-page hidden" id="adminPage"><div class="admin-nav"><a class="brand" href="./">NARA<span>.</span></a><button class="ghost" id="backStore">Back to store</button></div><div class="admin-content"><p class="eyebrow">MANAGEMENT</p><h1>Store dashboard</h1><div class="metrics" id="metrics"></div><div class="admin-columns"><section class="admin-card"><h2>Add product</h2><form id="productForm"><label>Name<input name="name" required></label><label>Description<input name="description"></label><label>Category<input name="category" required></label><label>Type<select name="type"><option value="physical">Physical</option><option value="digital">Digital</option></select></label><label>Price (USD)<input name="price" type="number" min="0" step=".01" required></label><label>Image URL<input name="image"></label><label>Stock<input name="stock" type="number" min="0" value="0"></label><button class="dark">Save product</button></form></section><section class="admin-card"><h2>Orders</h2><div id="adminOrders">Loading…</div></section></div><section class="admin-card"><h2>Products</h2><div id="adminProducts"></div></section></div></div>
+<div class="admin-page hidden" id="adminPage"><div class="admin-nav"><a class="brand" href="./">NARA<span>.</span></a><div class="admin-nav-actions"><button class="dashboard-switch" id="adminUserDashboard" type="button">User Dashboard · Shop</button><button class="ghost" id="backStore" type="button">Back to store</button><button class="dark" id="adminSignOut" type="button">Sign out</button></div></div><div class="admin-content"><p class="eyebrow">MANAGEMENT</p><h1>Store dashboard</h1><div class="metrics" id="metrics"></div><div class="admin-columns"><section class="admin-card"><h2>Add product</h2><form id="productForm"><label>Name<input name="name" required></label><label>Description<input name="description"></label><label>Category<input name="category" required></label><label>Type<select name="type"><option value="physical">Physical</option><option value="digital">Digital</option></select></label><label>Price (USD)<input name="price" type="number" min="0" step=".01" required></label><label>Image URL<input name="image"></label><label>Stock<input name="stock" type="number" min="0" value="0"></label><button class="dark">Save product</button></form></section><section class="admin-card"><h2>Orders</h2><div id="adminOrders">Loading…</div></section></div><section class="admin-card"><h2>Products</h2><div id="adminProducts"></div></section></div></div>
 <div class="toast" id="toast"></div><script src="./app.js"></script></body></html>
 
+    
+  
 
-
+ 
+Think
