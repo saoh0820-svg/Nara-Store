@@ -1,15 +1,4 @@
 
-
-
-
-
-
-
-
-
-
-
-
 const $=s=>document.querySelector(s);
 let products=[],cart=JSON.parse(localStorage.getItem("nara_cart")||"[]"),user=null,category="All",authMode="login",authStep="credentials",pendingEmail="";
 const money=n=>"$"+Number(n).toFixed(2);
@@ -37,11 +26,84 @@ $("#cartShade").addEventListener("click",e=>{if(e.target.id==="cartShade")closeS
 $("#authShade").addEventListener("click",e=>{if(e.target.id==="authShade")closeShade("authShade")});
 $("#checkoutBtn").onclick=()=>{if(!cart.length)return;$("#checkout").classList.remove("hidden");$("#checkout").scrollIntoView({behavior:"smooth"})};
 $("#orderForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{const d=await api("/api/orders",{method:"POST",body:JSON.stringify({customerName:f.get("customerName"),email:f.get("email"),paymentMethod:f.get("paymentMethod"),items:cart.map(x=>({productId:x.id,quantity:x.qty}))})});cart=[];saveCart();closeShade("cartShade");e.target.reset();$("#checkout").classList.add("hidden");toast(`Order #${d.orderId} received · ${money(d.total)} · payment pending`);await loadProducts()}catch(err){toast(err.message)}};
+function ensurePasswordResetUI(){
+  if($("#forgotPasswordBtn")) return;
+  const forgot=document.createElement("button");
+  forgot.type="button";
+  forgot.id="forgotPasswordBtn";
+  forgot.textContent="Forgot password?";
+  forgot.className="forgot-password-link";
+  forgot.style.cssText="display:block;margin:10px 0 0 auto;padding:4px 0;border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;";
+  $("#authForm").insertAdjacentElement("afterend",forgot);
+
+  const panel=document.createElement("form");
+  panel.id="passwordResetForm";
+  panel.className="hidden";
+  panel.style.cssText="margin-top:14px;";
+  panel.innerHTML=`
+    <p class="hint">Enter your account email to receive a 6-digit password reset code.</p>
+    <label for="resetEmail">Email</label>
+    <input id="resetEmail" type="email" autocomplete="email" required>
+    <button type="button" id="sendResetCode" class="primary">Send reset code</button>
+    <div id="resetCodeFields" class="hidden">
+      <label for="resetCode">6-digit reset code</label>
+      <input id="resetCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+      <label for="newResetPassword">New password (at least 10 characters)</label>
+      <input id="newResetPassword" type="password" minlength="10" maxlength="100" autocomplete="new-password">
+      <button type="submit" class="primary">Update password</button>
+    </div>
+    <button type="button" id="backToSignIn" style="margin-top:10px;">Back to sign in</button>
+  `;
+  $("#authForm").insertAdjacentElement("afterend",panel);
+  forgot.addEventListener("click",()=>{
+    authMode="login";
+    $("#authTitle").textContent="Reset your password";
+    $("#authForm").classList.add("hidden");
+    $("#verificationForm").classList.add("hidden");
+    $("#toggleAuth").classList.add("hidden");
+    $("#resendCode").classList.add("hidden");
+    forgot.classList.add("hidden");
+    panel.classList.remove("hidden");
+    $("#resetEmail").value=$("#authForm").querySelector('[name="email"]')?.value||"";
+    $("#authMessage").textContent="";
+  });
+  $("#backToSignIn").addEventListener("click",showAuth);
+  $("#sendResetCode").addEventListener("click",async()=>{
+    const email=$("#resetEmail").value.trim().toLowerCase();
+    if(!email){$("#authMessage").textContent="Enter your email address.";return;}
+    try{
+      const d=await api("/api/auth/forgot-password",{method:"POST",body:JSON.stringify({email})});
+      $("#resetCodeFields").classList.remove("hidden");
+      $("#authMessage").textContent=d.message||"If your account exists, a reset code has been sent.";
+    }catch(err){$("#authMessage").textContent=err.message;}
+  });
+  panel.addEventListener("submit",async e=>{
+    e.preventDefault();
+    const email=$("#resetEmail").value.trim().toLowerCase();
+    const code=$("#resetCode").value.trim();
+    const newPassword=$("#newResetPassword").value;
+    try{
+      const d=await api("/api/auth/reset-password",{method:"POST",body:JSON.stringify({email,code,newPassword})});
+      $("#authMessage").textContent=d.message||"Password updated. You can sign in now.";
+      panel.classList.add("hidden");
+      $("#authForm").classList.remove("hidden");
+      $("#toggleAuth").classList.remove("hidden");
+      forgot.classList.remove("hidden");
+      $("#authTitle").textContent="Welcome back";
+      $("#authForm").querySelector('[name="email"]').value=email;
+      $("#authForm").querySelector('[name="password"]').value="";
+    }catch(err){$("#authMessage").textContent=err.message;}
+  });
+}
+
 function showAuth(){
+  ensurePasswordResetUI();
   authStep="credentials";
   $("#authTitle").textContent=authMode==="login"?"Welcome back":"Create your account";
   $("#authForm").classList.remove("hidden");
   $("#verificationForm").classList.add("hidden");
+  $("#passwordResetForm")?.classList.add("hidden");
+  $("#forgotPasswordBtn")?.classList.toggle("hidden",authMode!=="login");
   $("#authPasswordLabel").classList.remove("hidden");
   $("#authSubmit").textContent=authMode==="login"?"Sign in":"Create account";
   $("#toggleAuth").classList.remove("hidden");
@@ -87,6 +149,8 @@ $("#adminProducts").onclick=async e=>{const b=e.target.closest("[data-delete]");
 $("#adminOrders").onchange=async e=>{const s=e.target.closest("[data-order]");if(!s)return;try{await api("/api/admin/orders/"+s.dataset.order,{method:"PATCH",body:JSON.stringify({orderStatus:s.value,paymentStatus:"pending"})});toast("Order status updated")}catch(err){toast(err.message)}};
 $("#adminOrders").onclick=async e=>{const b=e.target.closest("[data-paid]");if(!b)return;const row=b.closest(".admin-row"),sel=row.querySelector("[data-order]");try{await api("/api/admin/orders/"+b.dataset.paid,{method:"PATCH",body:JSON.stringify({orderStatus:sel.value,paymentStatus:"paid"})});toast("Payment marked paid");await openAdmin()}catch(err){toast(err.message)}};
 (async()=>{try{await loadProducts();renderCart();const d=await api("/api/auth/me");user=d.user;$("#accountBtn").textContent=user.role==="admin"?"Dashboard":"Account"}catch(e){console.warn(e)}})();
+
+
 
 
 
