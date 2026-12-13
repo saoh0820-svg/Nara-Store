@@ -1,7 +1,12 @@
 
 
+
+
+
+
+
 const $=s=>document.querySelector(s);
-let products=[],cart=JSON.parse(localStorage.getItem("nara_cart")||"[]"),user=null,category="All",authMode="login";
+let products=[],cart=JSON.parse(localStorage.getItem("nara_cart")||"[]"),user=null,category="All",authMode="login",authStep="credentials",pendingEmail="";
 const money=n=>"$"+Number(n).toFixed(2);
 const API_BASE = "https://nara-store.onrender.com";
 async function api(url,opts={}){
@@ -9,7 +14,7 @@ async function api(url,opts={}){
   if(opts.body && !headers["Content-Type"]) headers["Content-Type"]="application/json";
   const r=await fetch(`${API_BASE}${url}`,{...opts,credentials:"include",headers});
   const d=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(d.error||`Request failed (${r.status})`);
+  if(!r.ok){const err=new Error(d.error||`Request failed (${r.status})`);err.code=d.code;err.email=d.email;err.verificationRequired=d.verificationRequired;throw err;}
   return d;
 }
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2600)}
@@ -27,9 +32,46 @@ $("#cartShade").addEventListener("click",e=>{if(e.target.id==="cartShade")closeS
 $("#authShade").addEventListener("click",e=>{if(e.target.id==="authShade")closeShade("authShade")});
 $("#checkoutBtn").onclick=()=>{if(!cart.length)return;$("#checkout").classList.remove("hidden");$("#checkout").scrollIntoView({behavior:"smooth"})};
 $("#orderForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{const d=await api("/api/orders",{method:"POST",body:JSON.stringify({customerName:f.get("customerName"),email:f.get("email"),paymentMethod:f.get("paymentMethod"),items:cart.map(x=>({productId:x.id,quantity:x.qty}))})});cart=[];saveCart();closeShade("cartShade");e.target.reset();$("#checkout").classList.add("hidden");toast(`Order #${d.orderId} received · ${money(d.total)} · payment pending`);await loadProducts()}catch(err){toast(err.message)}};
-function showAuth(){$("#authTitle").textContent=authMode==="login"?"Welcome back":"Create your account";$("#authSubmit").textContent=authMode==="login"?"Sign in":"Create account";$("#toggleAuth").textContent=authMode==="login"?"Create an account":"I already have an account";$("#authMessage").textContent="";openShade("authShade")}
+function showAuth(){
+  authStep="credentials";
+  $("#authTitle").textContent=authMode==="login"?"Welcome back":"Create your account";
+  $("#authForm").classList.remove("hidden");
+  $("#verificationForm").classList.add("hidden");
+  $("#authPasswordLabel").classList.remove("hidden");
+  $("#authSubmit").textContent=authMode==="login"?"Sign in":"Create account";
+  $("#toggleAuth").classList.remove("hidden");
+  $("#resendCode").classList.add("hidden");
+  $("#authMessage").textContent="";
+  openShade("authShade");
+}
+function showVerification(email,message){
+  authStep="verify";pendingEmail=email;
+  $("#authTitle").textContent="Verify your email";
+  $("#authForm").classList.add("hidden");
+  $("#verificationForm").classList.remove("hidden");
+  $("#verifyEmail").value=email;
+  $("#toggleAuth").classList.add("hidden");
+  $("#resendCode").classList.remove("hidden");
+  $("#authMessage").textContent=message||"Enter the 6-digit code sent to your email. The code expires in 10 minutes.";
+}
 $("#toggleAuth").onclick=()=>{authMode=authMode==="login"?"register":"login";showAuth()};
-$("#authForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{const d=await api("/api/auth/"+authMode,{method:"POST",body:JSON.stringify({email:f.get("email"),password:f.get("password")})});user=d.user;closeShade("authShade");toast("Welcome, "+user.email);$("#accountBtn").textContent=user.role==="admin"?"Dashboard":"Account";if(user.role==="admin")openAdmin()}catch(err){$("#authMessage").textContent=err.message}};
+$("#authForm").onsubmit=async e=>{
+  e.preventDefault();const f=new FormData(e.target);const email=String(f.get("email")).trim().toLowerCase();
+  try{
+    const d=await api("/api/auth/"+authMode,{method:"POST",body:JSON.stringify({email,password:f.get("password")})});
+    if(authMode==="register"||d.verificationRequired){showVerification(d.email||email,d.message||"Check your email for your verification code.");return;}
+    user=d.user;closeShade("authShade");toast("Welcome, "+user.email);$("#accountBtn").textContent=user.role==="admin"?"Dashboard":"Account";if(user.role==="admin")openAdmin();
+  }catch(err){
+    if(err.code==="EMAIL_NOT_VERIFIED" || (authMode==="register" && err.email)){showVerification(err.email||email,err.message);return;}
+    $("#authMessage").textContent=err.message;
+  }
+};
+$("#verificationForm").onsubmit=async e=>{
+  e.preventDefault();const code=$("#verificationCode").value.trim();
+  try{const d=await api("/api/auth/verify-email",{method:"POST",body:JSON.stringify({email:pendingEmail,code})});user=d.user;closeShade("authShade");$("#accountBtn").textContent=user.role==="admin"?"Dashboard":"Account";toast("Email verified. Welcome to Nara!");if(user.role==="admin")openAdmin();}
+  catch(err){$("#authMessage").textContent=err.message;}
+};
+$("#resendCode").onclick=async()=>{try{const d=await api("/api/auth/resend-verification",{method:"POST",body:JSON.stringify({email:pendingEmail})});$("#authMessage").textContent=d.message||"A new code has been sent.";}catch(err){$("#authMessage").textContent=err.message;}};
 $("#filters").onclick=e=>{const b=e.target.closest("[data-cat]");if(!b)return;category=b.dataset.cat;$("#filters").querySelectorAll("button").forEach(x=>x.classList.toggle("selected",x===b));renderProducts()};
 $("#search").oninput=renderProducts;
 async function openAdmin(){try{const [summary,orders,allProducts]=await Promise.all([api("/api/admin/summary"),api("/api/admin/orders"),api("/api/products")]);$("#adminPage").classList.remove("hidden");$("#metrics").innerHTML=[["Products",summary.products],["Orders",summary.orders],["Paid revenue",money(summary.revenue)]].map(x=>`<div class="metric"><small>${x[0]}</small><strong>${x[1]}</strong></div>`).join("");$("#adminOrders").innerHTML=orders.length?orders.map(o=>`<div class="admin-row"><span><b>#${o.id} ${escapeHTML(o.customer_name)}</b><br>${escapeHTML(o.email)} · ${money(o.total)}<br><small>${escapeHTML(o.payment_method)} / ${o.payment_status} / ${o.order_status}</small></span><select data-order="${o.id}"><option ${o.order_status==="pending"?"selected":""}>pending</option><option ${o.order_status==="processing"?"selected":""}>processing</option><option ${o.order_status==="shipped"?"selected":""}>shipped</option><option ${o.order_status==="completed"?"selected":""}>completed</option><option ${o.order_status==="cancelled"?"selected":""}>cancelled</option></select><button data-paid="${o.id}">Mark paid</button></div>`).join(""):"No orders yet.";$("#adminProducts").innerHTML=allProducts.length?allProducts.map(p=>{const stockLabel=p.type==="digital"?"Digital item":`${Number(p.stock)} in stock`;const stockClass=p.type==="digital"?"digital":Number(p.stock)<=3?"low":"";return `<div class="admin-row"><img class="inventory-thumb" src="${escapeHTML(p.image||"https://placehold.co/120x120?text=Nara")}" alt="${escapeHTML(p.name)}" onerror="this.src='https://placehold.co/120x120?text=Nara'"><span class="inventory-info"><b>${escapeHTML(p.name)}</b><small>${escapeHTML(p.category)} · ${money(p.price)}</small><em class="stock-pill ${stockClass}">${stockLabel}</em></span><button data-delete="${p.id}" title="Archive product">Archive</button></div>`}).join(""):'<p class="hint">No products yet. Add your first product using the form.</p>' }catch(e){toast(e.message);if(e.message.includes("Sign in"))showAuth()}}
@@ -40,6 +82,7 @@ $("#adminProducts").onclick=async e=>{const b=e.target.closest("[data-delete]");
 $("#adminOrders").onchange=async e=>{const s=e.target.closest("[data-order]");if(!s)return;try{await api("/api/admin/orders/"+s.dataset.order,{method:"PATCH",body:JSON.stringify({orderStatus:s.value,paymentStatus:"pending"})});toast("Order status updated")}catch(err){toast(err.message)}};
 $("#adminOrders").onclick=async e=>{const b=e.target.closest("[data-paid]");if(!b)return;const row=b.closest(".admin-row"),sel=row.querySelector("[data-order]");try{await api("/api/admin/orders/"+b.dataset.paid,{method:"PATCH",body:JSON.stringify({orderStatus:sel.value,paymentStatus:"paid"})});toast("Payment marked paid");await openAdmin()}catch(err){toast(err.message)}};
 (async()=>{try{await loadProducts();renderCart();const d=await api("/api/auth/me");user=d.user;$("#accountBtn").textContent=user.role==="admin"?"Dashboard":"Account"}catch(e){console.warn(e)}})();
+
 
 
 
