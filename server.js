@@ -1,17 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 require('dotenv').config();
 const express = require('express');
 const helmet = require('helmet');
@@ -81,6 +67,32 @@ async function sendVerificationCode(userId, email) {
   }
   await pool.query('UPDATE users SET verification_code_sent_at=NOW() WHERE id=$1', [userId]);
 }
+async function sendPasswordResetCode(userId, email) {
+  if (!resend || !EMAIL_FROM) {
+    throw Object.assign(new Error('Email delivery is not configured. Set RESEND_API_KEY and a valid verified MAIL_FROM in Render.'), { status: 503 });
+  }
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  const digest = crypto.createHmac('sha256', JWT_SECRET).update(`password-reset:${email}:${code}`).digest('hex');
+  const expiresAt = new Date(Date.now() + CODE_TTL_MINUTES * 60 * 1000);
+  await pool.query(
+    `UPDATE users SET password_reset_code_hash=$1, password_reset_code_expires_at=$2,
+      password_reset_code_sent_at=NULL, password_reset_code_attempts=0 WHERE id=$3`,
+    [digest, expiresAt, userId]
+  );
+  const { data, error } = await resend.emails.send({
+    from: EMAIL_FROM,
+    to: [email],
+    subject: 'Reset your Nara-Store password',
+    text: `Your Nara-Store password reset code is ${code}. It expires in ${CODE_TTL_MINUTES} minutes. If you did not request this, ignore this email.`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;color:#222"><h2 style="letter-spacing:3px">NARA.</h2><h1>Password reset</h1><p>Use this code to reset your Nara-Store password:</p><div style="font-size:32px;font-weight:700;letter-spacing:9px;padding:18px;background:#f4f1ec;text-align:center">${code}</div><p>This code expires in ${CODE_TTL_MINUTES} minutes. If you did not request it, ignore this message.</p></div>`
+  });
+  if (error || !data?.id) {
+    console.error('Resend password-reset email failed:', error || 'No message ID returned');
+    throw Object.assign(new Error(error?.message || 'Resend did not confirm the password-reset email.'), { status: 502 });
+  }
+  await pool.query('UPDATE users SET password_reset_code_sent_at=NOW() WHERE id=$1', [userId]);
+}
+
 function setAuthCookie(res, user) {
   res.cookie('nara_token', signToken(user), {
     httpOnly: true, sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
@@ -116,6 +128,10 @@ async function initializeDatabase() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_code_expires_at TIMESTAMPTZ;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_code_sent_at TIMESTAMPTZ;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_code_attempts INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_code_hash TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_code_expires_at TIMESTAMPTZ;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_code_sent_at TIMESTAMPTZ;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_code_attempts INTEGER NOT NULL DEFAULT 0;
     CREATE TABLE IF NOT EXISTS products (
       id BIGSERIAL PRIMARY KEY,
       name VARCHAR(160) NOT NULL,
@@ -303,6 +319,66 @@ app.post('/api/auth/resend-verification', authLimiter, asyncRoute(async (req, re
   }
 }));
 
+// Request a password-reset code. The response does not reveal whether an email exists.
+app.post('/api/auth/forgot-password', authLimiter, asyncRoute(async (req, res) => {
+  const parsed = z.object({ email: z.string().email().max(190) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Enter a valid email address.' });
+  const email = parsed.data.email.trim().toLowerCase();
+  const { rows } = await pool.query(
+    'SELECT id,email,password_reset_code_sent_at FROM users WHERE email=$1',
+    [email]
+  );
+  const user = rows[0];
+  if (!user) return res.json({ message: 'If an account exists for this email, a reset code will be sent.' });
+  if (user.password_reset_code_sent_at) {
+    const elapsed = (Date.now() - new Date(user.password_reset_code_sent_at).getTime()) / 1000;
+    if (elapsed < RESEND_WAIT_SECONDS) {
+      return res.status(429).json({ error: `Please wait ${Math.ceil(RESEND_WAIT_SECONDS - elapsed)} seconds before requesting another reset code.` });
+    }
+  }
+  await sendPasswordResetCode(user.id, email);
+  res.json({ message: 'If an account exists for this email, a password-reset code has been sent. Check your inbox and spam folder.' });
+}));
+
+app.post('/api/auth/reset-password', authLimiter, asyncRoute(async (req, res) => {
+  const parsed = z.object({
+    email: z.string().email().max(190),
+    code: z.string().regex(/^\\d{6}$/),
+    newPassword: z.string().min(10).max(100)
+  }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Enter your email, the 6-digit code, and a new password of at least 10 characters.' });
+
+  const email = parsed.data.email.trim().toLowerCase();
+  const { rows } = await pool.query('SELECT * FROM users WHERE email=$1', [email]);
+  const user = rows[0];
+  if (!user || !user.password_reset_code_hash || !user.password_reset_code_expires_at) {
+    return res.status(400).json({ error: 'Invalid or expired reset code. Request a new code.' });
+  }
+  if (new Date(user.password_reset_code_expires_at).getTime() < Date.now()) {
+    return res.status(400).json({ error: 'Your reset code has expired. Request a new code.' });
+  }
+  if (Number(user.password_reset_code_attempts) >= 5) {
+    return res.status(429).json({ error: 'Too many incorrect codes. Request a new reset code.' });
+  }
+  const submitted = crypto.createHmac('sha256', JWT_SECRET)
+    .update(`password-reset:${email}:${parsed.data.code}`).digest('hex');
+  const expected = Buffer.from(user.password_reset_code_hash, 'hex');
+  const actual = Buffer.from(submitted, 'hex');
+  const matches = expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+  if (!matches) {
+    await pool.query('UPDATE users SET password_reset_code_attempts=password_reset_code_attempts+1 WHERE id=$1', [user.id]);
+    return res.status(400).json({ error: 'Incorrect reset code.' });
+  }
+  const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
+  await pool.query(
+    `UPDATE users SET password_hash=$1, password_reset_code_hash=NULL,
+      password_reset_code_expires_at=NULL, password_reset_code_sent_at=NULL,
+      password_reset_code_attempts=0 WHERE id=$2`,
+    [passwordHash, user.id]
+  );
+  res.json({ message: 'Password updated successfully. You can now sign in with your new password.' });
+}));
+
 app.post('/api/auth/login', authLimiter, asyncRoute(async (req, res) => {
   const parsed = z.object({ email: z.string().email().max(190), password: z.string().min(1).max(100) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Enter your email and password.' });
@@ -444,6 +520,8 @@ initializeDatabase().then(() => {
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
+
+
 
 
 
