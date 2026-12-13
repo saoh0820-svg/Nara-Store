@@ -1,8 +1,12 @@
 
-require('dotenv').config();
 
+
+
+
+
+
+require('dotenv').config();
 const express = require('express');
-const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const cookieParser = require('cookie-parser');
@@ -10,101 +14,78 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
 const { z } = require('zod');
+const path = require('path');
+const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
-const JWT_SECRET = process.env.JWT_SECRET;
-
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
-  throw new Error('Invalid PORT.');
+  throw new Error('PORT must be a valid TCP port number.');
 }
-
-if (!JWT_SECRET || JWT_SECRET.length < 32) {
-  throw new Error('JWT_SECRET must be at least 32 characters.');
-}
-
-if (!process.env.DATABASE_URL) {
-  throw new Error('DATABASE_URL is required.');
-}
-
-const FRONTEND_ORIGIN =
-  process.env.FRONTEND_ORIGIN ||
-  'https://saoh0820-svg.github.io';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET.length < 32) throw new Error('Set JWT_SECRET to a random value at least 32 characters long.');
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: process.env.DATABASE_SSL === 'false'
-    ? false
-    : process.env.NODE_ENV === 'production'
-      ? { rejectUnauthorized: false }
-      : false,
-  max: 10,
+  ssl: process.env.DATABASE_SSL === 'false' ? false : (process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false),
+  max: Number(process.env.PG_POOL_MAX || 10),
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000
 });
+pool.on('error', err => console.error('Unexpected PostgreSQL pool error:', err));
 
-pool.on('error', err => {
-  console.error('PostgreSQL pool error:', err);
+// Brevo SMTP configuration. Keep these credentials in Render environment variables.
+const mailer = nodemailer.createTransport({
+  host: process.env.SMTP_HOST || 'smtp-relay.brevo.com',
+  port: Number(process.env.SMTP_PORT || 587),
+  secure: String(process.env.SMTP_SECURE || 'false') === 'true',
+  auth: process.env.SMTP_USER && process.env.SMTP_PASS
+    ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+    : undefined
 });
+const EMAIL_FROM = process.env.MAIL_FROM || '';
+const FRONTEND_ORIGIN = process.env.FRONTEND_ORIGIN || 'https://saoh0820-svg.github.io';
+const CODE_TTL_MINUTES = 10;
+const RESEND_WAIT_SECONDS = 60;
+const codeDigest = (email, code) => crypto.createHmac('sha256', JWT_SECRET).update(`${email}:${code}`).digest('hex');
+
+async function sendVerificationCode(userId, email) {
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS || !EMAIL_FROM) {
+    throw Object.assign(new Error('Email delivery is not configured. Please contact the store administrator.'), { status: 503 });
+  }
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  const digest = codeDigest(email, code);
+  const expiresAt = new Date(Date.now() + CODE_TTL_MINUTES * 60 * 1000);
+  await pool.query(
+    `UPDATE users SET verification_code_hash=$1, verification_code_expires_at=$2,
+      verification_code_sent_at=NOW(), verification_code_attempts=0 WHERE id=$3`,
+    [digest, expiresAt, userId]
+  );
+  await mailer.sendMail({
+    from: EMAIL_FROM,
+    to: email,
+    subject: 'Verify your Nara-Store email',
+    text: `Your Nara-Store verification code is ${code}. It expires in ${CODE_TTL_MINUTES} minutes. If you did not create this account, you can ignore this email.`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;color:#222"><h2 style="letter-spacing:3px">NARA.</h2><h1>Verify your email</h1><p>Enter this code to finish creating your Nara-Store account:</p><div style="font-size:32px;font-weight:700;letter-spacing:9px;padding:18px;background:#f4f1ec;text-align:center">${code}</div><p>This code expires in ${CODE_TTL_MINUTES} minutes. If you did not request it, ignore this message.</p></div>`
+  });
+}
+function setAuthCookie(res, user) {
+  res.cookie('nara_token', signToken(user), {
+    httpOnly: true, sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+    secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 7 * 864e5
+  });
+}
 
 const seedProducts = [
-  [
-    'Everyday Leather Tote',
-    'A clean everyday carry bag.',
-    'Accessories',
-    'physical',
-    39.90,
-    'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=900',
-    12
-  ],
-  [
-    'Minimalist Watch',
-    'A timeless everyday accessory.',
-    'Accessories',
-    'physical',
-    59.00,
-    'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=900',
-    8
-  ],
-  [
-    'Digital Planner',
-    'A practical digital planning template.',
-    'Digital Goods',
-    'digital',
-    12.00,
-    'https://images.unsplash.com/photo-1517842645767-c639042777db?w=900',
-    999
-  ],
-  [
-    'Wireless Headphones',
-    'Comfortable wireless listening.',
-    'Electronics',
-    'physical',
-    69.00,
-    'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=900',
-    15
-  ],
-  [
-    'Business Template Kit',
-    'Editable templates for small businesses.',
-    'Digital Goods',
-    'digital',
-    19.00,
-    'https://images.unsplash.com/photo-1455390582262-044cdead277a?w=900',
-    999
-  ],
-  [
-    'Classic Sneakers',
-    'Versatile everyday sneakers.',
-    'Fashion',
-    'physical',
-    49.00,
-    'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=900',
-    10
-  ]
+  ['Everyday Leather Tote','A clean everyday carry bag.','Accessories','physical','39.90','https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=900',12],
+  ['Minimalist Watch','A timeless everyday accessory.','Accessories','physical','59.00','https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=900',8],
+  ['Digital Planner','A practical digital planning template.','Digital Goods','digital','12.00','https://images.unsplash.com/photo-1517842645767-c639042777db?w=900',999],
+  ['Wireless Headphones','Comfortable wireless listening.','Electronics','physical','69.00','https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=900',15],
+  ['Business Template Kit','Editable templates for small businesses.','Digital Goods','digital','19.00','https://images.unsplash.com/photo-1455390582262-044cdead277a?w=900',999],
+  ['Classic Sneakers','Versatile everyday sneakers.','Fashion','physical','49.00','https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=900',10]
 ];
-
-// DATABASE INITIALIZATION
 
 async function initializeDatabase() {
   await pool.query(`
@@ -112,25 +93,31 @@ async function initializeDatabase() {
       id BIGSERIAL PRIMARY KEY,
       email VARCHAR(190) UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
-      role VARCHAR(20) NOT NULL DEFAULT 'customer'
-        CHECK (role IN ('customer','admin')),
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      role VARCHAR(20) NOT NULL DEFAULT 'customer' CHECK (role IN ('customer','admin')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+      verification_code_hash TEXT,
+      verification_code_expires_at TIMESTAMPTZ,
+      verification_code_sent_at TIMESTAMPTZ,
+      verification_code_attempts INTEGER NOT NULL DEFAULT 0
     );
-
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_code_hash TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_code_expires_at TIMESTAMPTZ;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_code_sent_at TIMESTAMPTZ;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_code_attempts INTEGER NOT NULL DEFAULT 0;
     CREATE TABLE IF NOT EXISTS products (
       id BIGSERIAL PRIMARY KEY,
       name VARCHAR(160) NOT NULL,
       description TEXT NOT NULL DEFAULT '',
       category VARCHAR(80) NOT NULL,
-      type VARCHAR(20) NOT NULL DEFAULT 'physical'
-        CHECK (type IN ('physical','digital')),
+      type VARCHAR(20) NOT NULL DEFAULT 'physical' CHECK (type IN ('physical','digital')),
       price NUMERIC(12,2) NOT NULL CHECK (price >= 0),
       image TEXT NOT NULL DEFAULT '',
       stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
       active BOOLEAN NOT NULL DEFAULT TRUE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-
     CREATE TABLE IF NOT EXISTS orders (
       id BIGSERIAL PRIMARY KEY,
       user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
@@ -140,13 +127,10 @@ async function initializeDatabase() {
       shipping NUMERIC(12,2) NOT NULL DEFAULT 0,
       total NUMERIC(12,2) NOT NULL,
       payment_method VARCHAR(40) NOT NULL,
-      payment_status VARCHAR(20) NOT NULL DEFAULT 'pending'
-        CHECK (payment_status IN ('pending','paid','failed','refunded')),
-      order_status VARCHAR(20) NOT NULL DEFAULT 'pending'
-        CHECK (order_status IN ('pending','processing','shipped','completed','cancelled')),
+      payment_status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending','paid','failed','refunded')),
+      order_status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (order_status IN ('pending','processing','shipped','completed','cancelled')),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-
     CREATE TABLE IF NOT EXISTS order_items (
       id BIGSERIAL PRIMARY KEY,
       order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -157,781 +141,291 @@ async function initializeDatabase() {
       quantity INTEGER NOT NULL CHECK (quantity > 0),
       line_total NUMERIC(12,2) NOT NULL
     );
-
     CREATE TABLE IF NOT EXISTS settings (
       key VARCHAR(100) PRIMARY KEY,
       value TEXT NOT NULL
     );
-
-    CREATE INDEX IF NOT EXISTS idx_products_active
-      ON products(active, id DESC);
-
-    CREATE INDEX IF NOT EXISTS idx_orders_created
-      ON orders(created_at DESC);
-
-    CREATE INDEX IF NOT EXISTS idx_orders_user
-      ON orders(user_id, created_at DESC);
-
-    CREATE INDEX IF NOT EXISTS idx_order_items_order
-      ON order_items(order_id);
+    CREATE INDEX IF NOT EXISTS idx_products_active ON products(active, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
   `);
-
-  const result = await pool.query(
-    'SELECT COUNT(*)::int AS count FROM products'
-  );
-
-  if (result.rows[0].count === 0) {
-    for (const p of seedProducts) {
-      await pool.query(
-        `INSERT INTO products
-        (name,description,category,type,price,image,stock)
-        VALUES($1,$2,$3,$4,$5,$6,$7)`,
-        p
-      );
-    }
-
-    console.log('Six sample products inserted.');
-  }
-
-  const adminEmail = (
-    process.env.ADMIN_EMAIL ||
-    'admin@naramarketplace.com'
-  ).toLowerCase();
-
-  const existing = await pool.query(
-    'SELECT id FROM users WHERE email=$1',
-    [adminEmail]
-  );
-
-  if (existing.rowCount === 0) {
-    const password = process.env.ADMIN_PASSWORD;
-
-    if (!password || password.length < 12) {
-      throw new Error(
-        'Set ADMIN_PASSWORD to at least 12 characters.'
-      );
-    }
-
-    const hash = await bcrypt.hash(password, 12);
-
-    await pool.query(
-      `INSERT INTO users(email,password_hash,role)
-       VALUES($1,$2,'admin')`,
-      [adminEmail, hash]
+  const count = await pool.query('SELECT COUNT(*)::int AS n FROM products');
+  if (count.rows[0].n === 0) {
+    for (const p of seedProducts) await pool.query(
+      'INSERT INTO products(name,description,category,type,price,image,stock) VALUES($1,$2,$3,$4,$5,$6,$7)', p
     );
-
-    console.log('Admin account created:', adminEmail);
   }
+  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@naramarketplace.com').toLowerCase();
+  const existing = await pool.query('SELECT id FROM users WHERE email=$1', [adminEmail]);
+  if (!existing.rowCount) {
+    const password = process.env.ADMIN_PASSWORD;
+    if (!password || password.length < 12) throw new Error('Set ADMIN_PASSWORD to at least 12 characters before first startup.');
+    const hash = await bcrypt.hash(password, 12);
+    await pool.query("INSERT INTO users(email,password_hash,role) VALUES($1,$2,'admin')", [adminEmail, hash]);
+    console.log('Initial admin account created:', adminEmail);
+  }
+  await pool.query("UPDATE users SET email_verified=TRUE WHERE email=$1 AND role='admin'", [adminEmail]);
 }
-
-// MIDDLEWARE
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
-
-app.use(cors({
-  origin: FRONTEND_ORIGIN,
-  credentials: true,
-  methods: ['GET','POST','PATCH','DELETE','OPTIONS'],
-  allowedHeaders: ['Content-Type','Authorization']
-}));
-
-app.use(helmet({
-  contentSecurityPolicy: false
-}));
-
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && (origin === FRONTEND_ORIGIN || origin === 'http://localhost:3000' || origin === 'http://127.0.0.1:3000')) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
+app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 250, standardHeaders: true, legacyHeaders: false }));
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many authentication attempts. Please try again later.' } });
+app.use(express.static(path.join(__dirname, 'public')));
 
-app.use('/api', rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 250,
-  standardHeaders: true,
-  legacyHeaders: false
-}));
-
-// HELPERS
-
-const signToken = user => jwt.sign(
-  {
-    id: String(user.id),
-    email: user.email,
-    role: user.role
-  },
-  JWT_SECRET,
-  { expiresIn: '7d' }
-);
-
-function setCookie(res, token) {
-  res.cookie('nara_token', token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-    path: '/'
-  });
-}
-
-function clearCookie(res) {
-  res.clearCookie('nara_token', {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    path: '/'
-  });
-}
-
+const signToken = user => jwt.sign({ id: String(user.id), email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
 function auth(req, res, next) {
-  const token =
-    req.cookies.nara_token ||
-    (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-
-  if (!token) {
-    return res.status(401).json({
-      error: 'Sign in required.'
-    });
-  }
-
-  try {
-    req.user = jwt.verify(token, JWT_SECRET);
-    next();
-  } catch {
-    return res.status(401).json({
-      error: 'Session expired. Please sign in again.'
-    });
-  }
+  const token = req.cookies.nara_token || (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!token) return res.status(401).json({ error: 'Sign in required' });
+  try { req.user = jwt.verify(token, JWT_SECRET); next(); }
+  catch { return res.status(401).json({ error: 'Session expired. Please sign in again.' }); }
 }
-
 function optionalAuth(req, res, next) {
-  const token =
-    req.cookies.nara_token ||
-    (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-
-  if (token) {
-    try {
-      req.user = jwt.verify(token, JWT_SECRET);
-    } catch {
-      // Continue as guest.
-    }
-  }
-
+  const token = req.cookies.nara_token || (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (token) { try { req.user = jwt.verify(token, JWT_SECRET); } catch { /* guest checkout remains available */ } }
   next();
 }
-
 function admin(req, res, next) {
-  if (req.user?.role !== 'admin') {
-    return res.status(403).json({
-      error: 'Admin access required.'
-    });
-  }
-
+  if (req.user?.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
   next();
 }
-
-const safeUser = user => ({
-  id: String(user.id),
-  email: user.email,
-  role: user.role
-});
-
-const asyncRoute = fn =>
-  (req, res, next) =>
-    Promise.resolve(fn(req, res, next)).catch(next);
-
+const safeUser = u => ({ id: String(u.id), email: u.email, role: u.role });
+const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const idSchema = z.string().regex(/^\d+$/);
-
-// HEALTH CHECK
 
 app.get('/api/health', asyncRoute(async (req, res) => {
   await pool.query('SELECT 1');
-
-  res.json({
-    ok: true,
-    database: 'connected',
-    service: 'Nara Store API'
-  });
+  res.json({ ok: true, database: 'connected', service: 'Nara Marketplace API' });
 }));
-
-// PUBLIC PRODUCTS
-
 app.get('/api/products', asyncRoute(async (req, res) => {
-  const { rows } = await pool.query(`
-    SELECT
-      id::int AS id,
-      name,
-      description,
-      category,
-      type,
-      price::float AS price,
-      image,
-      stock
-    FROM products
-    WHERE active = TRUE
-    ORDER BY id DESC
-  `);
-
+  const { rows } = await pool.query('SELECT id::int AS id,name,description,category,type,price::float AS price,image,stock FROM products WHERE active=TRUE ORDER BY id DESC');
   res.json(rows);
 }));
 
-// AUTHENTICATION
-
-app.post('/api/auth/register', asyncRoute(async (req, res) => {
-  const parsed = z.object({
-    email: z.string().email().max(190),
-    password: z.string().min(10).max(100)
-  }).safeParse(req.body);
-
-  if (!parsed.success) {
-    return res.status(400).json({
-      error: 'Enter a valid email and password with at least 10 characters.'
-    });
-  }
-
-  const email = parsed.data.email.toLowerCase();
-
+app.post('/api/auth/register', authLimiter, asyncRoute(async (req, res) => {
+  const parsed = z.object({ email: z.string().email().max(190), password: z.string().min(10).max(100) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Enter a valid email and a password with at least 10 characters.' });
+  const email = parsed.data.email.trim().toLowerCase();
+  const hash = await bcrypt.hash(parsed.data.password, 12);
+  let user;
   try {
-    const hash = await bcrypt.hash(parsed.data.password, 12);
-
-    const { rows } = await pool.query(
-      `INSERT INTO users(email,password_hash)
-       VALUES($1,$2)
-       RETURNING id,email,role`,
+    const result = await pool.query(
+      "INSERT INTO users(email,password_hash,email_verified) VALUES($1,$2,FALSE) RETURNING id,email,role",
       [email, hash]
     );
-
-    setCookie(res, signToken(rows[0]));
-
-    res.status(201).json({
-      user: safeUser(rows[0])
-    });
-  } catch (err) {
-    if (err.code === '23505') {
-      return res.status(409).json({
-        error: 'Email already registered.'
-      });
-    }
-
-    throw err;
+    user = result.rows[0];
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'An account with that email already exists. Try signing in or requesting a new verification code.' });
+    throw e;
   }
+  try {
+    await sendVerificationCode(user.id, email);
+  } catch (e) {
+    console.error('Verification email send failed:', e.message);
+    return res.status(e.status || 503).json({ error: 'Your account was created, but the verification email could not be sent. Use Resend code to try again.' , email, verificationRequired: true });
+  }
+  res.status(201).json({ verificationRequired: true, email, message: 'Verification code sent. Check your inbox and spam folder.' });
 }));
 
-app.post('/api/auth/login', asyncRoute(async (req, res) => {
-  const parsed = z.object({
-    email: z.string().email(),
-    password: z.string().min(1)
-  }).safeParse(req.body);
-
-  if (!parsed.success) {
-    return res.status(400).json({
-      error: 'Enter your email and password.'
-    });
-  }
-
-  const { rows } = await pool.query(
-    'SELECT * FROM users WHERE email=$1',
-    [parsed.data.email.toLowerCase()]
-  );
-
+app.post('/api/auth/verify-email', authLimiter, asyncRoute(async (req, res) => {
+  const parsed = z.object({ email: z.string().email().max(190), code: z.string().regex(/^\d{6}$/) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Enter your email and the 6-digit verification code.' });
+  const email = parsed.data.email.trim().toLowerCase();
+  const { rows } = await pool.query('SELECT * FROM users WHERE email=$1', [email]);
   const user = rows[0];
-
-  if (!user || !(await bcrypt.compare(
-    parsed.data.password,
-    user.password_hash
-  ))) {
-    return res.status(401).json({
-      error: 'Incorrect email or password.'
-    });
+  if (!user) return res.status(400).json({ error: 'Invalid or expired verification code.' });
+  if (user.email_verified) return res.json({ user: safeUser(user), message: 'Email already verified.' });
+  if (!user.verification_code_hash || !user.verification_code_expires_at || new Date(user.verification_code_expires_at).getTime() < Date.now()) {
+    return res.status(400).json({ error: 'Your code has expired. Request a new verification code.' , code: 'CODE_EXPIRED' });
   }
-
-  setCookie(res, signToken(user));
-
-  res.json({
-    user: safeUser(user)
-  });
+  if (Number(user.verification_code_attempts) >= 5) return res.status(429).json({ error: 'Too many incorrect codes. Request a new verification code.' });
+  const submitted = codeDigest(email, parsed.data.code);
+  if (submitted !== user.verification_code_hash) {
+    await pool.query('UPDATE users SET verification_code_attempts=verification_code_attempts+1 WHERE id=$1', [user.id]);
+    return res.status(400).json({ error: 'Incorrect verification code.' });
+  }
+  const updated = await pool.query(
+    `UPDATE users SET email_verified=TRUE, verification_code_hash=NULL,
+      verification_code_expires_at=NULL, verification_code_sent_at=NULL, verification_code_attempts=0
+     WHERE id=$1 RETURNING id,email,role`, [user.id]
+  );
+  setAuthCookie(res, updated.rows[0]);
+  res.json({ user: safeUser(updated.rows[0]), message: 'Email verified successfully.' });
 }));
 
-app.post('/api/auth/logout', (req, res) => {
-  clearCookie(res);
-  res.json({ ok: true });
-});
+app.post('/api/auth/resend-verification', authLimiter, asyncRoute(async (req, res) => {
+  const parsed = z.object({ email: z.string().email().max(190) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Enter a valid email address.' });
+  const email = parsed.data.email.trim().toLowerCase();
+  const { rows } = await pool.query('SELECT id,email,email_verified,verification_code_sent_at FROM users WHERE email=$1', [email]);
+  const user = rows[0];
+  if (!user) return res.json({ message: 'If the account exists and needs verification, a new code will be sent.' });
+  if (user.email_verified) return res.json({ message: 'This email is already verified. You can sign in.' });
+  if (user.verification_code_sent_at) {
+    const elapsed = (Date.now() - new Date(user.verification_code_sent_at).getTime()) / 1000;
+    if (elapsed < RESEND_WAIT_SECONDS) return res.status(429).json({ error: `Please wait ${Math.ceil(RESEND_WAIT_SECONDS - elapsed)} seconds before requesting another code.` });
+  }
+  await sendVerificationCode(user.id, email);
+  res.json({ message: 'A new verification code has been sent. Check your inbox and spam folder.' });
+}));
 
-app.get('/api/auth/me', auth, (req, res) => {
-  res.json({ user: req.user });
-});
-
-// CHECKOUT
+app.post('/api/auth/login', authLimiter, asyncRoute(async (req, res) => {
+  const parsed = z.object({ email: z.string().email().max(190), password: z.string().min(1).max(100) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Enter your email and password.' });
+  const { rows } = await pool.query('SELECT * FROM users WHERE email=$1', [parsed.data.email.trim().toLowerCase()]);
+  const user = rows[0];
+  if (!user || !(await bcrypt.compare(parsed.data.password, user.password_hash))) return res.status(401).json({ error: 'Incorrect email or password.' });
+  if (!user.email_verified) return res.status(403).json({ error: 'Please verify your email before signing in. You can request a new code below.', code: 'EMAIL_NOT_VERIFIED', email: user.email });
+  setAuthCookie(res, user);
+  res.json({ user: safeUser(user) });
+}));
+app.post('/api/auth/logout', (req, res) => res.clearCookie('nara_token', { httpOnly: true, sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax', secure: process.env.NODE_ENV === 'production', path: '/' }).json({ ok: true }));
+app.get('/api/auth/me', auth, asyncRoute(async (req, res) => {
+  const { rows } = await pool.query('SELECT id,email,role,email_verified FROM users WHERE id=$1', [req.user.id]);
+  if (!rows[0] || !rows[0].email_verified) return res.status(401).json({ error: 'Please sign in again.' });
+  res.json({ user: safeUser(rows[0]) });
+}));
 
 app.post('/api/orders', optionalAuth, asyncRoute(async (req, res) => {
   const schema = z.object({
-    customerName: z.string().min(2).max(120),
-    email: z.string().email().max(254),
-    paymentMethod: z.enum([
-      'cash_on_delivery',
-      'aba_khqr',
-      'bank_transfer',
-      'paypal',
-      'stripe'
-    ]),
-    items: z.array(z.object({
-      productId: z.number().int().positive(),
-      quantity: z.number().int().min(1).max(50)
-    })).min(1).max(50)
+    customerName: z.string().min(2).max(120), email: z.string().email().max(254),
+    paymentMethod: z.enum(['cash_on_delivery','aba_khqr','bank_transfer','paypal','stripe']),
+    items: z.array(z.object({ productId: z.number().int().positive(), quantity: z.number().int().min(1).max(50) })).min(1).max(50)
   });
-
   const parsed = schema.safeParse(req.body);
-
-  if (!parsed.success) {
-    return res.status(400).json({
-      error: 'Check your checkout details and cart.'
-    });
-  }
-
+  if (!parsed.success) return res.status(400).json({ error: 'Check your checkout details and cart.' });
   const quantities = new Map();
-
-  for (const item of parsed.data.items) {
-    quantities.set(
-      item.productId,
-      (quantities.get(item.productId) || 0) + item.quantity
-    );
-  }
-
-  if ([...quantities.values()].some(q => q > 50)) {
-    return res.status(400).json({
-      error: 'Maximum quantity per product is 50.'
-    });
-  }
+  for (const item of parsed.data.items) quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
+  if ([...quantities.values()].some(q => q > 50)) return res.status(400).json({ error: 'Maximum quantity per product is 50.' });
 
   const client = await pool.connect();
-
   try {
     await client.query('BEGIN');
-
     const orderItems = [];
     let subtotal = 0;
-
     for (const [productId, quantity] of quantities) {
-      const { rows } = await client.query(
-        `SELECT id,name,price::numeric AS price,type,stock,active
-         FROM products
-         WHERE id=$1
-         FOR UPDATE`,
-        [productId]
-      );
-
-      const product = rows[0];
-
-      if (!product || !product.active) {
-        throw Object.assign(
-          new Error('A product is no longer available.'),
-          { status: 400 }
-        );
-      }
-
-      if (
-        product.type === 'physical' &&
-        product.stock < quantity
-      ) {
-        throw Object.assign(
-          new Error(`Insufficient stock for ${product.name}.`),
-          { status: 400 }
-        );
-      }
-
-      const unitPrice = Number(product.price);
-      const lineTotal = Number(
-        (unitPrice * quantity).toFixed(2)
-      );
-
-      orderItems.push({
-        productId: product.id,
-        name: product.name,
-        unitPrice,
-        quantity,
-        type: product.type,
-        lineTotal
-      });
-
+      const { rows } = await client.query('SELECT id,name,price::numeric AS price,type,stock,active FROM products WHERE id=$1 FOR UPDATE', [productId]);
+      const p = rows[0];
+      if (!p || !p.active) throw Object.assign(new Error('A product in your cart is no longer available.'), { status: 400 });
+      if (p.type === 'physical' && p.stock < quantity) throw Object.assign(new Error(`Insufficient stock for ${p.name}.`), { status: 400 });
+      const unitPrice = Number(p.price);
+      const lineTotal = Number((unitPrice * quantity).toFixed(2));
+      orderItems.push({ productId: p.id, name: p.name, unitPrice, quantity, type: p.type, lineTotal });
       subtotal += lineTotal;
-
-      if (product.type === 'physical') {
-        await client.query(
-          'UPDATE products SET stock=stock-$1 WHERE id=$2',
-          [quantity, productId]
-        );
-      }
+      if (p.type === 'physical') await client.query('UPDATE products SET stock=stock-$1 WHERE id=$2', [quantity, productId]);
     }
-
     subtotal = Number(subtotal.toFixed(2));
-
-    const shipping = orderItems.some(
-      item => item.type === 'physical'
-    ) ? 3.50 : 0;
-
-    const total = Number(
-      (subtotal + shipping).toFixed(2)
-    );
-
+    const shipping = orderItems.some(x => x.type === 'physical') ? 3.50 : 0;
+    const total = Number((subtotal + shipping).toFixed(2));
     const orderResult = await client.query(
-      `INSERT INTO orders
-       (user_id,customer_name,email,subtotal,shipping,total,payment_method)
-       VALUES($1,$2,$3,$4,$5,$6,$7)
-       RETURNING id`,
-      [
-        req.user?.id || null,
-        parsed.data.customerName,
-        parsed.data.email.toLowerCase(),
-        subtotal,
-        shipping,
-        total,
-        parsed.data.paymentMethod
-      ]
+      `INSERT INTO orders(user_id,customer_name,email,subtotal,shipping,total,payment_method)
+       VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+      [req.user?.id || null, parsed.data.customerName, parsed.data.email.toLowerCase(), subtotal, shipping, total, parsed.data.paymentMethod]
     );
-
     const orderId = orderResult.rows[0].id;
-
-    for (const item of orderItems) {
-      await client.query(
-        `INSERT INTO order_items
-         (order_id,product_id,product_name,product_type,
-          unit_price,quantity,line_total)
-         VALUES($1,$2,$3,$4,$5,$6,$7)`,
-        [
-          orderId,
-          item.productId,
-          item.name,
-          item.type,
-          item.unitPrice,
-          item.quantity,
-          item.lineTotal
-        ]
-      );
-    }
-
+    for (const item of orderItems) await client.query(
+      `INSERT INTO order_items(order_id,product_id,product_name,product_type,unit_price,quantity,line_total)
+       VALUES($1,$2,$3,$4,$5,$6,$7)`,
+      [orderId, item.productId, item.name, item.type, item.unitPrice, item.quantity, item.lineTotal]
+    );
     await client.query('COMMIT');
-
-    res.status(201).json({
-      orderId: Number(orderId),
-      total,
-      paymentStatus: 'pending',
-      message: 'Order received. Payment instructions will be confirmed by the store.'
-    });
-
-  } catch (err) {
+    res.status(201).json({ orderId: Number(orderId), total, paymentStatus: 'pending', message: 'Order received. Payment instructions will be confirmed by the store.' });
+  } catch (e) {
     await client.query('ROLLBACK');
-
-    if (err.status) {
-      return res.status(err.status).json({
-        error: err.message
-      });
-    }
-
-    throw err;
-
-  } finally {
-    client.release();
-  }
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    throw e;
+  } finally { client.release(); }
 }));
-
-// CUSTOMER ORDER HISTORY
 
 app.get('/api/orders/mine', auth, asyncRoute(async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT
-      o.id,
-      o.customer_name,
-      o.email,
-      o.subtotal::float,
-      o.shipping::float,
-      o.total::float,
-      o.payment_method,
-      o.payment_status,
-      o.order_status,
-      o.created_at,
-      COALESCE(
-        json_agg(json_build_object(
-          'name', i.product_name,
-          'quantity', i.quantity,
-          'unitPrice', i.unit_price::float,
-          'lineTotal', i.line_total::float
-        )) FILTER (WHERE i.id IS NOT NULL),
-        '[]'
-      ) AS items
-     FROM orders o
-     LEFT JOIN order_items i ON i.order_id=o.id
-     WHERE o.user_id=$1
-     GROUP BY o.id
-     ORDER BY o.created_at DESC`,
-    [req.user.id]
+    `SELECT o.id,o.customer_name,o.email,o.subtotal::float,o.shipping::float,o.total::float,o.payment_method,o.payment_status,o.order_status,o.created_at,
+      COALESCE(json_agg(json_build_object('name',i.product_name,'quantity',i.quantity,'unitPrice',i.unit_price::float,'lineTotal',i.line_total::float)) FILTER (WHERE i.id IS NOT NULL),'[]') AS items
+     FROM orders o LEFT JOIN order_items i ON i.order_id=o.id WHERE o.user_id=$1 GROUP BY o.id ORDER BY o.created_at DESC`, [req.user.id]
   );
-
   res.json(rows);
 }));
-
-// ADMIN SUMMARY
 
 app.get('/api/admin/summary', auth, admin, asyncRoute(async (req, res) => {
-  const { rows } = await pool.query(`
-    SELECT
-      (SELECT COUNT(*) FROM products)::int AS products,
-      (SELECT COUNT(*) FROM orders)::int AS orders,
-      COALESCE(
-        (SELECT SUM(total) FROM orders
-         WHERE payment_status='paid'),
-        0
-      )::float AS revenue
-  `);
-
+  const { rows } = await pool.query(`SELECT (SELECT COUNT(*) FROM products)::int AS products,(SELECT COUNT(*) FROM orders)::int AS orders,
+    COALESCE((SELECT SUM(total) FROM orders WHERE payment_status='paid'),0)::float AS revenue`);
   res.json(rows[0]);
 }));
-
-// ADMIN ORDERS
-
 app.get('/api/admin/orders', auth, admin, asyncRoute(async (req, res) => {
-  const { rows } = await pool.query(`
-    SELECT id,customer_name,email,total::float,
-           payment_method,payment_status,order_status,created_at
-    FROM orders
-    ORDER BY id DESC
-    LIMIT 100
-  `);
-
+  const { rows } = await pool.query('SELECT id,customer_name,email,total::float,payment_method,payment_status,order_status,created_at FROM orders ORDER BY id DESC LIMIT 100');
   res.json(rows);
 }));
-
 app.get('/api/admin/orders/:id/items', auth, admin, asyncRoute(async (req, res) => {
-  if (!idSchema.safeParse(req.params.id).success) {
-    return res.status(400).json({ error: 'Invalid order ID.' });
-  }
-
-  const { rows } = await pool.query(
-    `SELECT product_name,product_type,unit_price::float,
-            quantity,line_total::float
-     FROM order_items
-     WHERE order_id=$1
-     ORDER BY id`,
-    [req.params.id]
-  );
-
+  if (!idSchema.safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid order ID.' });
+  const { rows } = await pool.query('SELECT product_name,product_type,unit_price::float,quantity,line_total::float FROM order_items WHERE order_id=$1 ORDER BY id', [req.params.id]);
   res.json(rows);
 }));
-
 app.patch('/api/admin/orders/:id', auth, admin, asyncRoute(async (req, res) => {
-  if (!idSchema.safeParse(req.params.id).success) {
-    return res.status(400).json({ error: 'Invalid order ID.' });
-  }
-
-  const parsed = z.object({
-    orderStatus: z.enum([
-      'pending','processing','shipped','completed','cancelled'
-    ]),
-    paymentStatus: z.enum([
-      'pending','paid','failed','refunded'
-    ])
-  }).safeParse(req.body);
-
-  if (!parsed.success) {
-    return res.status(400).json({ error: 'Invalid order status.' });
-  }
-
-  const { rowCount } = await pool.query(
-    `UPDATE orders
-     SET order_status=$1,payment_status=$2
-     WHERE id=$3`,
-    [
-      parsed.data.orderStatus,
-      parsed.data.paymentStatus,
-      req.params.id
-    ]
-  );
-
-  if (!rowCount) {
-    return res.status(404).json({ error: 'Order not found.' });
-  }
-
+  if (!idSchema.safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid order ID.' });
+  const parsed = z.object({ orderStatus: z.enum(['pending','processing','shipped','completed','cancelled']), paymentStatus: z.enum(['pending','paid','failed','refunded']) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid order status.' });
+  const { rowCount } = await pool.query('UPDATE orders SET order_status=$1,payment_status=$2 WHERE id=$3', [parsed.data.orderStatus, parsed.data.paymentStatus, req.params.id]);
+  if (!rowCount) return res.status(404).json({ error: 'Order not found' });
   res.json({ ok: true });
 }));
-
-// ADMIN PRODUCTS
-
 app.get('/api/admin/products', auth, admin, asyncRoute(async (req, res) => {
-  const { rows } = await pool.query(`
-    SELECT id::int AS id,name,description,category,type,
-           price::float AS price,image,stock,active
-    FROM products
-    ORDER BY id DESC
-  `);
-
+  const { rows } = await pool.query('SELECT id::int AS id,name,description,category,type,price::float,image,stock,active FROM products ORDER BY id DESC');
   res.json(rows);
 }));
-
 app.post('/api/admin/products', auth, admin, asyncRoute(async (req, res) => {
-  const parsed = z.object({
-    name: z.string().min(2).max(160),
-    description: z.string().max(2000).default(''),
-    category: z.string().min(2).max(80),
-    type: z.enum(['physical','digital']),
-    price: z.number().min(0),
-    image: z.string().max(2000).default(''),
-    stock: z.number().int().min(0).default(0)
-  }).safeParse(req.body);
-
-  if (!parsed.success) {
-    return res.status(400).json({
-      error: 'Invalid product details.'
-    });
-  }
-
-  const p = parsed.data;
-
-  const { rows } = await pool.query(
-    `INSERT INTO products
-     (name,description,category,type,price,image,stock)
-     VALUES($1,$2,$3,$4,$5,$6,$7)
-     RETURNING id`,
-    [
-      p.name,
-      p.description,
-      p.category,
-      p.type,
-      p.price,
-      p.image,
-      p.stock
-    ]
-  );
-
-  res.status(201).json({
-    id: Number(rows[0].id)
-  });
+  const p = z.object({ name:z.string().min(2).max(160), description:z.string().max(2000).default(''), category:z.string().min(2).max(80), type:z.enum(['physical','digital']), price:z.number().min(0), image:z.string().max(2000).default(''), stock:z.number().int().min(0).default(0) }).safeParse(req.body);
+  if (!p.success) return res.status(400).json({ error: 'Invalid product details.' });
+  const { rows } = await pool.query('INSERT INTO products(name,description,category,type,price,image,stock) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', Object.values(p.data));
+  res.status(201).json({ id: Number(rows[0].id) });
 }));
-
 app.patch('/api/admin/products/:id', auth, admin, asyncRoute(async (req, res) => {
-  if (!idSchema.safeParse(req.params.id).success) {
-    return res.status(400).json({ error: 'Invalid product ID.' });
-  }
-
-  const parsed = z.object({
-    name: z.string().min(2).max(160),
-    description: z.string().max(2000),
-    category: z.string().min(2).max(80),
-    type: z.enum(['physical','digital']),
-    price: z.number().min(0),
-    image: z.string().max(2000),
-    stock: z.number().int().min(0),
-    active: z.boolean()
-  }).safeParse(req.body);
-
-  if (!parsed.success) {
-    return res.status(400).json({
-      error: 'Invalid product details.'
-    });
-  }
-
-  const p = parsed.data;
-
-  const { rowCount } = await pool.query(
-    `UPDATE products
-     SET name=$1,description=$2,category=$3,type=$4,
-         price=$5,image=$6,stock=$7,active=$8
-     WHERE id=$9`,
-    [
-      p.name,
-      p.description,
-      p.category,
-      p.type,
-      p.price,
-      p.image,
-      p.stock,
-      p.active,
-      req.params.id
-    ]
-  );
-
-  if (!rowCount) {
-    return res.status(404).json({
-      error: 'Product not found.'
-    });
-  }
-
+  if (!idSchema.safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid product ID.' });
+  const p = z.object({ name:z.string().min(2).max(160), description:z.string().max(2000), category:z.string().min(2).max(80), type:z.enum(['physical','digital']), price:z.number().min(0), image:z.string().max(2000), stock:z.number().int().min(0), active:z.boolean() }).safeParse(req.body);
+  if (!p.success) return res.status(400).json({ error: 'Invalid product details.' });
+  const v = p.data;
+  const { rowCount } = await pool.query('UPDATE products SET name=$1,description=$2,category=$3,type=$4,price=$5,image=$6,stock=$7,active=$8 WHERE id=$9', [v.name,v.description,v.category,v.type,v.price,v.image,v.stock,v.active,req.params.id]);
+  if (!rowCount) return res.status(404).json({ error: 'Product not found' });
   res.json({ ok: true });
 }));
-
 app.delete('/api/admin/products/:id', auth, admin, asyncRoute(async (req, res) => {
-  if (!idSchema.safeParse(req.params.id).success) {
-    return res.status(400).json({ error: 'Invalid product ID.' });
-  }
-
-  const { rowCount } = await pool.query(
-    'UPDATE products SET active=FALSE WHERE id=$1',
-    [req.params.id]
-  );
-
-  if (!rowCount) {
-    return res.status(404).json({
-      error: 'Product not found.'
-    });
-  }
-
+  if (!idSchema.safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid product ID.' });
+  const { rowCount } = await pool.query('UPDATE products SET active=FALSE WHERE id=$1', [req.params.id]);
+  if (!rowCount) return res.status(404).json({ error: 'Product not found' });
   res.json({ ok: true });
 }));
+app.get('/api/admin/settings', auth, admin, (req, res) => res.json({ storeName:process.env.STORE_NAME||'Nara Marketplace', currency:process.env.CURRENCY||'USD', paymentMethods:['Cash on Delivery','ABA / KHQR (manual confirmation)','Bank transfer (manual confirmation)','PayPal (integration required)','Stripe (integration required)'] }));
 
-// ADMIN SETTINGS
-
-app.get('/api/admin/settings', auth, admin, (req, res) => {
-  res.json({
-    storeName: process.env.STORE_NAME || 'Nara Marketplace',
-    currency: process.env.CURRENCY || 'USD',
-    paymentMethods: [
-      'Cash on Delivery',
-      'ABA / KHQR (manual confirmation)',
-      'Bank transfer (manual confirmation)',
-      'PayPal (integration required)',
-      'Stripe (integration required)'
-    ]
-  });
-});
-
-// No static frontend route.
-// GitHub Pages hosts the frontend.
-
-// ERROR HANDLER
-
+app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.use((err, req, res, next) => {
-  console.error('Request failed:', err);
-
-  if (res.headersSent) {
-    return next(err);
-  }
-
-  const status = Number(err.status) || 500;
-
-  res.status(status).json({
-    error: status >= 500
-      ? 'Internal server error'
-      : err.message
-  });
+  console.error(err);
+  if (res.headersSent) return next(err);
+  res.status(err.status || 500).json({ error: process.env.NODE_ENV === 'production' && !err.status ? 'Internal server error' : err.message });
 });
 
-// START SERVER
-
-async function startServer() {
-  await initializeDatabase();
-
+initializeDatabase().then(() => {
   const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Nara Store API listening on port ${PORT}`);
+    console.log(`Nara Marketplace listening on port ${PORT}`);
   });
-
-  const shutdown = () => {
-    server.close(async () => {
-      await pool.end();
-      process.exit(0);
-    });
-  };
-
+  const shutdown = () => server.close(async () => { await pool.end(); process.exit(0); });
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
-}
+}).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
 
-startServer().catch(err => {
-  console.error('Server startup failed:', err);
-  process.exit(1);
-});
+
+
