@@ -1,5 +1,100 @@
+ariable
+Value
+RESEND_API_KEY
+Your Resend API key
+MAIL_FROM
+Your verified sender address
+These are the two environment variables you need to add in Render for Resend.
+1. RESEND_API_KEY
+- Go to Resend Dashboard.
+- Create an API key.
+- Copy the key.
+In Render:
+Field	Value
+Key	RESEND_API_KEY
+Value	Your copied Resend API key
+2. MAIL_FROM
+You need a verified sending domain in Resend.
 
+For example, if your verified domain is narastore.com, you could use:
+Field	Value
+Key	MAIL_FROM
+Value	Nara Store <verify@narastore.com>
+Replace narastore.com with your actual verified domain.
+3. Important
+Your backend must use the Resend API, not the old Brevo SMTP configuration.
 
+The Node.js package is:
+npm install resend
+And the email-sending code can look like this:
+const { Resend } = require('resend');
+
+const resend = new Resend(process.env.RESEND_API_KEY);
+
+async function sendVerificationEmail(email, code) {
+  return await resend.emails.send({
+    from: process.env.MAIL_FROM,
+    to: email,
+    subject: 'Verify your Nara Store account',
+    html: `
+      <h2>Welcome to Nara Store</h2>
+      <p>Your verification code is:</p>
+      <h1>${code}</h1>
+      <p>This code expires in 10 minutes.</p>
+    `
+  });
+}
+Note: Do not put your API key in app.js, index.html, or GitHub. Keep it only in Render's environment variables.
+fix code
+Worked for 59s
+Updated email delivery to Resend API after inspecting migration files and server setup
+I've updated your Nara-Store code to use Resend instead of Brevo SMTP.
+Updated and syntax-checked
+Download the updated project
+Nara-Store Resend Edition
+
+Complete project ZIP
+Ready
+Download complete project ZIP⁠
+Individual files
+- server.js.txt⁠
+- package.json.txt⁠
+- app.js.txt⁠
+- index.html.txt⁠
+- Environment variables example⁠
+- Setup instructions⁠
+How to deploy
+Step 1 — Render
+
+Replace your backend server.js and package.json.
+
+Step 2 — Render Environment
+
+Add:
+Key	Value
+RESEND_API_KEY	Your Resend API key
+MAIL_FROM	Nara Store <verify@yourdomain.com>
+Use a sender domain verified in Resend. Remove the old Brevo SMTP variables.
+
+Step 3 — Redeploy Render
+
+Render will install the new resend package.
+
+Step 4 — GitHub Pages
+
+Your existing verification interface is already included in the project. Keep your current styles.css.
+
+Step 5 — Test
+
+Register a new account and check your email inbox.
+
+The verification code expires after 10 minutes.
+
+I've checked the JavaScript syntax and package JSON, but haven't tested live email delivery with your Resend account.
+server.js.txtDocumentpackage.json.txtDocumentapp.js.txtDocumentindex.html.txtDocument.env.example.txtDocumentREADME-SETUP.txtDocument
+Show less
+      index.html
+ Exit full view
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nara Marketplace</title><link rel="stylesheet" href="./styles.css"></head>
@@ -21,6 +116,7 @@
 <div class="admin-page hidden" id="adminPage"><div class="admin-nav"><a class="brand" href="./">NARA<span>.</span></a><button class="ghost" id="backStore">Back to store</button></div><div class="admin-content"><p class="eyebrow">MANAGEMENT</p><h1>Store dashboard</h1><div class="metrics" id="metrics"></div><div class="admin-columns"><section class="admin-card"><h2>Add product</h2><form id="productForm"><label>Name<input name="name" required></label><label>Description<input name="description"></label><label>Category<input name="category" required></label><label>Type<select name="type"><option value="physical">Physical</option><option value="digital">Digital</option></select></label><label>Price (USD)<input name="price" type="number" min="0" step=".01" required></label><label>Image URL<input name="image"></label><label>Stock<input name="stock" type="number" min="0" value="0"></label><button class="dark">Save product</button></form></section><section class="admin-card"><h2>Orders</h2><div id="adminOrders">Loading…</div></section></div><section class="admin-card"><h2>Products</h2><div id="adminProducts"></div></section></div></div>
 <div class="toast" id="toast"></div><script src="./app.js"></script></body></html>
 
+   
 
 
-
+Think
