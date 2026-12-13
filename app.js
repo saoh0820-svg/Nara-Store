@@ -1,5 +1,3 @@
-
-
 /*
  * NARA STORE - FRONTEND APPLICATION
  * GitHub Pages frontend connected to the Render API.
@@ -225,9 +223,10 @@ function ensurePasswordResetUI() {
 }
 
 async function openUserDashboard() {
-  if (!user || user.role !== "customer") return;
+  if (!user) return;
   showPage("user");
   $("#userWelcome").textContent = user.email;
+  $("#userAdminDashboard")?.classList.toggle("hidden", user.role !== "admin");
   renderProducts();
   $("#myOrders").innerHTML = '<p class="hint">Loading your orders…</p>';
   try {
@@ -447,6 +446,11 @@ $("#search").oninput = renderProducts;
 $("#userBackStore").onclick = () => showPage("store");
 $("#backStore").onclick = () => showPage("store");
 $("#userSignOut").onclick = signOut;
+$("#userAdminDashboard").onclick = () => {
+  if (user?.role === "admin") openAdmin();
+};
+$("#adminUserDashboard").onclick = () => openUserDashboard();
+$("#adminSignOut").onclick = signOut;
 $("#refreshUserProducts").onclick = async () => {
   try { await loadProducts(); toast("Products refreshed"); }
   catch (error) { toast(error.message); }
@@ -526,7 +530,3 @@ $("#adminOrders").onclick = async (event) => {
     // No signed-in session is normal for visitors.
   }
 })();
-
-
-
-
