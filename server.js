@@ -1,5 +1,17 @@
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 require('dotenv').config();
 const express = require('express');
 const helmet = require('helmet');
@@ -46,9 +58,11 @@ async function sendVerificationCode(userId, email) {
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   const digest = codeDigest(email, code);
   const expiresAt = new Date(Date.now() + CODE_TTL_MINUTES * 60 * 1000);
+  // Store the code hash before sending, but only start the resend cooldown
+  // after Resend confirms acceptance. A failed send can then be retried immediately.
   await pool.query(
     `UPDATE users SET verification_code_hash=$1, verification_code_expires_at=$2,
-      verification_code_sent_at=NOW(), verification_code_attempts=0 WHERE id=$3`,
+      verification_code_sent_at=NULL, verification_code_attempts=0 WHERE id=$3`,
     [digest, expiresAt, userId]
   );
   const { data, error } = await resend.emails.send({
@@ -65,6 +79,7 @@ async function sendVerificationCode(userId, email) {
   if (!data?.id) {
     throw Object.assign(new Error('Resend did not confirm the verification email.'), { status: 502 });
   }
+  await pool.query('UPDATE users SET verification_code_sent_at=NOW() WHERE id=$1', [userId]);
 }
 function setAuthCookie(res, user) {
   res.cookie('nara_token', signToken(user), {
@@ -232,8 +247,11 @@ app.post('/api/auth/register', authLimiter, asyncRoute(async (req, res) => {
   try {
     await sendVerificationCode(user.id, email);
   } catch (e) {
-    console.error('Verification email send failed:', e.message);
-    return res.status(e.status || 503).json({ error: 'Your account was created, but the verification email could not be sent. Use Resend code to try again.' , email, verificationRequired: true });
+    console.error('Verification email send failed:', e);
+    return res.status(e.status || 503).json({
+      error: `Your account was created, but Resend could not send the verification email. ${e.message || 'Check your Resend configuration and verified sender.'}`,
+      email, verificationRequired: true
+    });
   }
   res.status(201).json({ verificationRequired: true, email, message: 'Verification code sent. Check your inbox and spam folder.' });
 }));
@@ -276,8 +294,13 @@ app.post('/api/auth/resend-verification', authLimiter, asyncRoute(async (req, re
     const elapsed = (Date.now() - new Date(user.verification_code_sent_at).getTime()) / 1000;
     if (elapsed < RESEND_WAIT_SECONDS) return res.status(429).json({ error: `Please wait ${Math.ceil(RESEND_WAIT_SECONDS - elapsed)} seconds before requesting another code.` });
   }
-  await sendVerificationCode(user.id, email);
-  res.json({ message: 'A new verification code has been sent. Check your inbox and spam folder.' });
+  try {
+    await sendVerificationCode(user.id, email);
+    res.json({ message: 'A new verification code has been sent. Check your inbox and spam folder.' });
+  } catch (e) {
+    console.error('Resend verification retry failed:', e);
+    res.status(e.status || 502).json({ error: `Resend could not send the verification email. ${e.message || 'Check your Resend configuration and verified sender.'}` });
+  }
 }));
 
 app.post('/api/auth/login', authLimiter, asyncRoute(async (req, res) => {
