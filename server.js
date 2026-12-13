@@ -1,11 +1,4 @@
 
-
-
-
-
-
-
-
 require('dotenv').config();
 const express = require('express');
 const helmet = require('helmet');
@@ -351,7 +344,7 @@ app.post('/api/auth/forgot-password', authLimiter, asyncRoute(async (req, res) =
 app.post('/api/auth/reset-password', authLimiter, asyncRoute(async (req, res) => {
   const parsed = z.object({
     email: z.string().email().max(190),
-    code: z.string().regex(/^\\d{6}$/),
+    code: z.string().regex(/^\d{6}$/),
     newPassword: z.string().min(10).max(100)
   }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Enter your email, the 6-digit code, and a new password of at least 10 characters.' });
