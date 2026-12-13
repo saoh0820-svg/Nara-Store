@@ -1,10 +1,5 @@
 
 
-
-
-
-
-
 require('dotenv').config();
 const express = require('express');
 const helmet = require('helmet');
@@ -16,7 +11,7 @@ const { Pool } = require('pg');
 const { z } = require('zod');
 const path = require('path');
 const crypto = require('crypto');
-const nodemailer = require('nodemailer');
+const { Resend } = require('resend');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -36,15 +31,8 @@ const pool = new Pool({
 });
 pool.on('error', err => console.error('Unexpected PostgreSQL pool error:', err));
 
-// Brevo SMTP configuration. Keep these credentials in Render environment variables.
-const mailer = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || 'smtp-relay.brevo.com',
-  port: Number(process.env.SMTP_PORT || 587),
-  secure: String(process.env.SMTP_SECURE || 'false') === 'true',
-  auth: process.env.SMTP_USER && process.env.SMTP_PASS
-    ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-    : undefined
-});
+// Resend email API. Keep the API key only in Render environment variables.
+const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 const EMAIL_FROM = process.env.MAIL_FROM || '';
 const FRONTEND_ORIGIN = process.env.FRONTEND_ORIGIN || 'https://saoh0820-svg.github.io';
 const CODE_TTL_MINUTES = 10;
@@ -52,8 +40,8 @@ const RESEND_WAIT_SECONDS = 60;
 const codeDigest = (email, code) => crypto.createHmac('sha256', JWT_SECRET).update(`${email}:${code}`).digest('hex');
 
 async function sendVerificationCode(userId, email) {
-  if (!process.env.SMTP_USER || !process.env.SMTP_PASS || !EMAIL_FROM) {
-    throw Object.assign(new Error('Email delivery is not configured. Please contact the store administrator.'), { status: 503 });
+  if (!resend || !EMAIL_FROM) {
+    throw Object.assign(new Error('Resend email delivery is not configured. Set RESEND_API_KEY and MAIL_FROM in Render.'), { status: 503 });
   }
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   const digest = codeDigest(email, code);
@@ -63,13 +51,20 @@ async function sendVerificationCode(userId, email) {
       verification_code_sent_at=NOW(), verification_code_attempts=0 WHERE id=$3`,
     [digest, expiresAt, userId]
   );
-  await mailer.sendMail({
+  const { data, error } = await resend.emails.send({
     from: EMAIL_FROM,
-    to: email,
+    to: [email],
     subject: 'Verify your Nara-Store email',
     text: `Your Nara-Store verification code is ${code}. It expires in ${CODE_TTL_MINUTES} minutes. If you did not create this account, you can ignore this email.`,
     html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;color:#222"><h2 style="letter-spacing:3px">NARA.</h2><h1>Verify your email</h1><p>Enter this code to finish creating your Nara-Store account:</p><div style="font-size:32px;font-weight:700;letter-spacing:9px;padding:18px;background:#f4f1ec;text-align:center">${code}</div><p>This code expires in ${CODE_TTL_MINUTES} minutes. If you did not request it, ignore this message.</p></div>`
   });
+  if (error) {
+    console.error('Resend API rejected verification email:', error);
+    throw Object.assign(new Error(error.message || 'Resend could not send the verification email.'), { status: 502 });
+  }
+  if (!data?.id) {
+    throw Object.assign(new Error('Resend did not confirm the verification email.'), { status: 502 });
+  }
 }
 function setAuthCookie(res, user) {
   res.cookie('nara_token', signToken(user), {
