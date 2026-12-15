@@ -12,6 +12,8 @@
     .admin-nav-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
     .dashboard-switch{border:1px solid #d9dfd9;background:#f7f8f6;color:#263a30;border-radius:7px;padding:10px 14px;font-weight:700;cursor:pointer}
     .dashboard-switch:hover{background:#eaf0eb}
+    .dashboard-switch.current{background:#263a30;color:#fff;border-color:#263a30;cursor:default}
+    .dashboard-nav-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .user-content{max-width:1180px;margin:0 auto;padding:42px clamp(18px,4vw,48px) 70px}
     .user-content>h1{font-size:clamp(32px,5vw,52px);margin:8px 0 28px}
     .user-panel{background:#fff;border:1px solid #e9e5de;border-radius:16px;padding:24px;margin:22px 0;box-shadow:0 8px 28px rgba(25,20,10,.04)}
@@ -59,7 +61,7 @@
 <div class="user-page hidden" id="userPage">
   <div class="user-nav">
     <a class="brand" href="./">NARA<span>.</span></a>
-    <div class="user-nav-actions"><span id="userWelcome"></span><button class="dashboard-switch hidden" id="userAdminDashboard" type="button">Admin Dashboard</button><button class="dark" id="userCartBtn">Bag <b id="userCartCount">0</b></button><button class="ghost" id="userBackStore">Back to store</button><button class="dark" id="userSignOut">Sign out</button></div>
+    <div class="user-nav-actions"><span id="userWelcome"></span><div class="dashboard-nav-group"><button class="dashboard-switch current" id="userCurrentDashboard" type="button" disabled aria-current="page">User Dashboard</button><button class="dashboard-switch hidden" id="userAdminDashboard" type="button">Admin Dashboard</button></div><button class="dark" id="userCartBtn">Bag <b id="userCartCount">0</b></button><button class="ghost" id="userBackStore">Back to store</button><button class="dark" id="userSignOut">Sign out</button></div>
   </div>
   <div class="user-content">
     <p class="eyebrow">MY NARA ACCOUNT</p><h1>Your dashboard</h1>
@@ -73,7 +75,7 @@
 <div class="shade" id="authShade"><aside class="drawer"><div class="drawer-head"><h2 id="authTitle">Welcome back</h2><button class="x" data-close="authShade">×</button></div><form id="authForm"><label>Email<input name="email" type="email" required autocomplete="email"></label><label id="authPasswordLabel">Password<input name="password" type="password" required minlength="10" autocomplete="current-password"></label><button class="dark full" id="authSubmit">Sign in</button></form><form id="verificationForm" class="hidden"><label>Email<input id="verifyEmail" type="email" readonly></label><label>6-digit verification code<input id="verificationCode" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" minlength="6" autocomplete="one-time-code" required></label><button class="dark full" type="submit">Verify email</button></form><button class="text-button" id="toggleAuth">Create an account</button><button class="text-button hidden" id="resendCode" type="button">Resend verification code</button><p class="hint" id="authMessage" aria-live="polite"></p></aside></div>
 
 <div class="admin-page hidden" id="adminPage">
-  <div class="admin-nav"><a class="brand" href="./">NARA<span>.</span></a><div class="admin-nav-actions"><button class="dashboard-switch" id="adminUserDashboard" type="button">User Dashboard · Shop</button><button class="ghost" id="backStore" type="button">Back to store</button><button class="dark" id="adminSignOut" type="button">Sign out</button></div></div>
+  <div class="admin-nav"><a class="brand" href="./">NARA<span>.</span></a><div class="admin-nav-actions"><div class="dashboard-nav-group"><button class="dashboard-switch current" id="adminCurrentDashboard" type="button" disabled aria-current="page">Admin Dashboard</button><button class="dashboard-switch" id="adminUserDashboard" type="button">User Dashboard</button></div><button class="ghost" id="backStore" type="button">Back to store</button><button class="dark" id="adminSignOut" type="button">Sign out</button></div></div>
   <div class="admin-content"><p class="eyebrow">MANAGEMENT</p><h1>Store dashboard</h1><div class="metrics" id="metrics"></div><div class="admin-columns"><section class="admin-card"><h2>Add product</h2><form id="productForm"><label>Name<input name="name" required></label><label>Description<input name="description"></label><label>Category<input name="category" required></label><label>Type<select name="type"><option value="physical">Physical</option><option value="digital">Digital</option></select></label><label>Price (USD)<input name="price" type="number" min="0" step=".01" required></label><label>Image URL<input name="image"></label><label>Stock<input name="stock" type="number" min="0" value="0"></label><button class="dark">Save product</button></form></section><section class="admin-card"><h2>Orders</h2><div id="adminOrders">Loading…</div></section></div><section class="admin-card"><h2>Products</h2><div id="adminProducts"></div></section></div>
 </div>
 <div class="toast" id="toast"></div>
