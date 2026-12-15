@@ -227,6 +227,7 @@ async function openUserDashboard() {
   showPage("user");
   $("#userWelcome").textContent = user.email;
   $("#userAdminDashboard")?.classList.toggle("hidden", user.role !== "admin");
+  $("#userCurrentDashboard")?.classList.remove("hidden");
   renderProducts();
   $("#myOrders").innerHTML = '<p class="hint">Loading your orders…</p>';
   try {
