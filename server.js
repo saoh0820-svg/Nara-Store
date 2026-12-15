@@ -188,10 +188,16 @@ async function initializeDatabase() {
     const password = process.env.ADMIN_PASSWORD;
     if (!password || password.length < 12) throw new Error('Set ADMIN_PASSWORD to at least 12 characters before first startup.');
     const hash = await bcrypt.hash(password, 12);
-    await pool.query("INSERT INTO users(email,password_hash,role) VALUES($1,$2,'admin')", [adminEmail, hash]);
+    await pool.query("INSERT INTO users(email,password_hash,role,email_verified) VALUES($1,$2,'admin',TRUE)", [adminEmail, hash]);
     console.log('Initial admin account created:', adminEmail);
   }
-  await pool.query("UPDATE users SET email_verified=TRUE WHERE email=$1 AND role='admin'", [adminEmail]);
+  // The configured ADMIN_EMAIL is the only account granted administrator access.
+  // This also promotes an existing customer account when its email matches ADMIN_EMAIL.
+  await pool.query(
+    "UPDATE users SET role = CASE WHEN LOWER(email)=$1 THEN 'admin' ELSE 'customer' END",
+    [adminEmail]
+  );
+  await pool.query("UPDATE users SET email_verified=TRUE WHERE LOWER(email)=$1", [adminEmail]);
 }
 
 app.disable('x-powered-by');
@@ -226,9 +232,19 @@ function optionalAuth(req, res, next) {
   if (token) { try { req.user = jwt.verify(token, JWT_SECRET); } catch { /* guest checkout remains available */ } }
   next();
 }
-function admin(req, res, next) {
-  if (req.user?.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
-  next();
+async function admin(req, res, next) {
+  try {
+    // Check the current database role on every protected request; do not trust
+    // an old JWT role claim if an account's permissions have changed.
+    const { rows } = await pool.query('SELECT role FROM users WHERE id=$1', [req.user.id]);
+    if (!rows[0] || rows[0].role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+    req.user.role = rows[0].role;
+    next();
+  } catch (error) {
+    next(error);
+  }
 }
 const safeUser = u => ({ id: String(u.id), email: u.email, role: u.role });
 const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -520,6 +536,7 @@ initializeDatabase().then(() => {
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
+
 
 
 
