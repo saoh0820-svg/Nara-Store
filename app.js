@@ -59,6 +59,16 @@ async function loadProducts() {
   renderCart();
 }
 
+function isTryOnProduct(product) {
+  if (!product || product.type === "digital") return false;
+  const categoryName = String(product.category || "").toLowerCase();
+  return [
+    "fashion", "clothing", "apparel", "dress", "shirt", "trouser",
+    "jacket", "shoe", "footwear", "glass", "watch", "bag",
+    "accessor", "jewelry", "jewellery"
+  ].some((word) => categoryName.includes(word));
+}
+
 function productCard(product, dashboard = false) {
   return `
     <article class="${dashboard ? "user-product-card" : "product"}">
@@ -72,6 +82,7 @@ function productCard(product, dashboard = false) {
         <div class="${dashboard ? "user-product-bottom" : "product-bottom"}">
           <strong class="${dashboard ? "" : "price"}">${money(product.price)}</strong>
           <button class="add" data-add="${Number(product.id)}">Add to bag +</button>
+          ${isTryOnProduct(product) ? `<button class="tryon-trigger" data-tryon="${Number(product.id)}" type="button">Try It On</button>` : ""}
         </div>
       </div>
     </article>`;
@@ -151,7 +162,6 @@ function showVerification(email, message) {
 
 function ensurePasswordResetUI() {
   if ($("#forgotPasswordBtn")) return;
-
   const forgot = document.createElement("button");
   forgot.type = "button";
   forgot.id = "forgotPasswordBtn";
@@ -250,9 +260,7 @@ async function openAdmin() {
   if (!user || user.role !== "admin") return;
   try {
     const [summary, orders, allProducts] = await Promise.all([
-      api("/api/admin/summary"),
-      api("/api/admin/orders"),
-      api("/api/admin/products")
+      api("/api/admin/summary"), api("/api/admin/orders"), api("/api/admin/products")
     ]);
     showPage("admin");
     $("#metrics").innerHTML = [
@@ -308,12 +316,22 @@ function addProductToCart(button) {
 }
 
 $("#products").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-add]");
-  if (button) addProductToCart(button);
+  const addButton = event.target.closest("[data-add]");
+  if (addButton) addProductToCart(addButton);
+  const tryButton = event.target.closest("[data-tryon]");
+  if (tryButton) {
+    const product = products.find((item) => Number(item.id) === Number(tryButton.dataset.tryon));
+    if (product) openTryOn(product);
+  }
 });
 $("#userProducts").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-add]");
-  if (button) addProductToCart(button);
+  const addButton = event.target.closest("[data-add]");
+  if (addButton) addProductToCart(addButton);
+  const tryButton = event.target.closest("[data-tryon]");
+  if (tryButton) {
+    const product = products.find((item) => Number(item.id) === Number(tryButton.dataset.tryon));
+    if (product) openTryOn(product);
+  }
 });
 $("#cartLines").addEventListener("click", (event) => {
   const button = event.target.closest("[data-qty]");
@@ -327,14 +345,10 @@ $("#cartLines").addEventListener("click", (event) => {
 $("#cartBtn").onclick = () => { renderCart(); openShade("cartShade"); };
 $("#userCartBtn").onclick = () => { renderCart(); openShade("cartShade"); };
 $("#accountBtn").onclick = async () => {
-  if (user) {
-    await openUserDashboard();
-    return;
-  }
+  if (user) { await openUserDashboard(); return; }
   authMode = "login";
   showAuth();
 };
-
 document.querySelectorAll("[data-close]").forEach((button) => {
   button.onclick = () => closeShade(button.dataset.close);
 });
@@ -344,7 +358,6 @@ $("#cartShade").addEventListener("click", (event) => {
 $("#authShade").addEventListener("click", (event) => {
   if (event.target.id === "authShade") closeShade("authShade");
 });
-
 $("#checkoutBtn").onclick = () => {
   if (!cart.length) return;
   $("#checkout").classList.remove("hidden");
@@ -358,8 +371,7 @@ $("#orderForm").onsubmit = async (event) => {
     const result = await api("/api/orders", {
       method: "POST",
       body: JSON.stringify({
-        customerName: form.get("customerName"),
-        email: form.get("email"),
+        customerName: form.get("customerName"), email: form.get("email"),
         paymentMethod: form.get("paymentMethod"),
         items: cart.map((item) => ({ productId: Number(item.id), quantity: Number(item.qty) }))
       })
@@ -379,15 +391,13 @@ $("#toggleAuth").onclick = () => {
   authMode = authMode === "login" ? "register" : "login";
   showAuth();
 };
-
 $("#authForm").onsubmit = async (event) => {
   event.preventDefault();
   const form = new FormData(event.target);
   const email = String(form.get("email")).trim().toLowerCase();
   try {
     const result = await api(`/api/auth/${authMode}`, {
-      method: "POST",
-      body: JSON.stringify({ email, password: form.get("password") })
+      method: "POST", body: JSON.stringify({ email, password: form.get("password") })
     });
     if (authMode === "register" || result.verificationRequired) {
       showVerification(result.email || email, result.message);
@@ -406,14 +416,12 @@ $("#authForm").onsubmit = async (event) => {
     $("#authMessage").textContent = error.message;
   }
 };
-
 $("#verificationForm").onsubmit = async (event) => {
   event.preventDefault();
   const code = $("#verificationCode").value.trim();
   try {
     const result = await api("/api/auth/verify-email", {
-      method: "POST",
-      body: JSON.stringify({ email: pendingEmail, code })
+      method: "POST", body: JSON.stringify({ email: pendingEmail, code })
     });
     user = result.user;
     closeShade("authShade");
@@ -422,7 +430,6 @@ $("#verificationForm").onsubmit = async (event) => {
     await openUserDashboard();
   } catch (error) { $("#authMessage").textContent = error.message; }
 };
-
 $("#resendCode").onclick = async () => {
   try {
     const result = await api("/api/auth/resend-verification", {
@@ -440,13 +447,10 @@ $("#filters").onclick = (event) => {
   renderProducts();
 };
 $("#search").oninput = renderProducts;
-
 $("#userBackStore").onclick = () => showPage("store");
 $("#backStore").onclick = () => showPage("store");
 $("#userSignOut").onclick = signOut;
-$("#userAdminDashboard").onclick = () => {
-  if (user?.role === "admin") openAdmin();
-};
+$("#userAdminDashboard").onclick = () => { if (user?.role === "admin") openAdmin(); };
 $("#adminUserDashboard").onclick = () => openUserDashboard();
 $("#adminSignOut").onclick = signOut;
 $("#refreshUserProducts").onclick = async () => {
@@ -472,7 +476,6 @@ $("#productForm").onsubmit = async (event) => {
     await openAdmin();
   } catch (error) { toast(error.message); }
 };
-
 $("#adminProducts").onclick = async (event) => {
   const button = event.target.closest("[data-delete]");
   if (!button || !confirm("Archive this product?")) return;
@@ -483,32 +486,227 @@ $("#adminProducts").onclick = async (event) => {
     await openAdmin();
   } catch (error) { toast(error.message); }
 };
-
 $("#adminOrders").onchange = async (event) => {
   const select = event.target.closest("[data-order]");
   if (!select) return;
   try {
     await api(`/api/admin/orders/${select.dataset.order}`, {
-      method: "PATCH",
-      body: JSON.stringify({ orderStatus: select.value, paymentStatus: "pending" })
+      method: "PATCH", body: JSON.stringify({ orderStatus: select.value, paymentStatus: "pending" })
     });
     toast("Order status updated");
   } catch (error) { toast(error.message); }
 };
-
 $("#adminOrders").onclick = async (event) => {
   const button = event.target.closest("[data-paid]");
   if (!button) return;
   const select = button.closest(".admin-row").querySelector("[data-order]");
   try {
     await api(`/api/admin/orders/${button.dataset.paid}`, {
-      method: "PATCH",
-      body: JSON.stringify({ orderStatus: select.value, paymentStatus: "paid" })
+      method: "PATCH", body: JSON.stringify({ orderStatus: select.value, paymentStatus: "paid" })
     });
     toast("Payment marked paid");
     await openAdmin();
   } catch (error) { toast(error.message); }
 };
+
+/* NARA VIRTUAL TRY-ON PROTOTYPE */
+let tryonPhotoURL = null;
+let tryonCurrentProduct = null;
+
+const tryonShade = $("#tryonShade");
+const tryonUserPhoto = $("#tryonUserPhoto");
+const tryonProductPhoto = $("#tryonProductPhoto");
+
+function updateTryOnOverlay() {
+  const size = Number($("#tryonSize").value);
+  const x = Number($("#tryonX").value);
+  const y = Number($("#tryonY").value);
+  const opacity = Number($("#tryonOpacity").value);
+  tryonProductPhoto.style.width = size + "%";
+  tryonProductPhoto.style.left = x + "%";
+  tryonProductPhoto.style.top = y + "%";
+  tryonProductPhoto.style.opacity = opacity / 100;
+}
+
+function openTryOn(product) {
+  if (!product || !isTryOnProduct(product)) {
+    toast("Virtual Try-On is available for eligible physical fashion products.");
+    return;
+  }
+  tryonCurrentProduct = product;
+  $("#tryonProductName").textContent = `${product.name} · ${money(product.price)}`;
+  tryonProductPhoto.src = product.image || "https://placehold.co/500x500?text=Nara";
+  tryonProductPhoto.classList.remove("hidden");
+
+  const categoryName = String(product.category || "").toLowerCase();
+  let selectedCategory = "accessories";
+  if (/glass/.test(categoryName)) selectedCategory = "glasses";
+  else if (/shoe|footwear/.test(categoryName)) selectedCategory = "shoes";
+  else if (/watch/.test(categoryName)) selectedCategory = "watches";
+  else if (/bag/.test(categoryName)) selectedCategory = "bags";
+  else if (/cloth|fashion|apparel|dress|shirt|trouser|jacket/.test(categoryName)) selectedCategory = "clothing";
+  $("#tryonCategory").value = selectedCategory;
+
+  $("#tryonSize").value = 40;
+  $("#tryonX").value = 50;
+  $("#tryonY").value = 50;
+  $("#tryonOpacity").value = 90;
+  updateTryOnOverlay();
+
+  if (tryonPhotoURL) {
+    URL.revokeObjectURL(tryonPhotoURL);
+    tryonPhotoURL = null;
+  }
+  tryonUserPhoto.removeAttribute("src");
+  tryonUserPhoto.classList.add("hidden");
+  $("#tryonUpload").value = "";
+  $("#tryonPlaceholder").classList.remove("hidden");
+  tryonShade.classList.add("open");
+}
+
+function closeTryOn() {
+  tryonShade.classList.remove("open");
+}
+
+$("#tryonClose").addEventListener("click", closeTryOn);
+$("#tryonDone").addEventListener("click", closeTryOn);
+tryonShade.addEventListener("click", (event) => {
+  if (event.target === tryonShade) closeTryOn();
+});
+
+$("#tryonUpload").addEventListener("change", (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    toast("Please select a JPG, PNG or WebP image.");
+    event.target.value = "";
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    toast("Please choose an image smaller than 10 MB.");
+    event.target.value = "";
+    return;
+  }
+  if (tryonPhotoURL) URL.revokeObjectURL(tryonPhotoURL);
+  tryonPhotoURL = URL.createObjectURL(file);
+  tryonUserPhoto.src = tryonPhotoURL;
+  tryonUserPhoto.classList.remove("hidden");
+  $("#tryonPlaceholder").classList.add("hidden");
+  toast("Your photo is ready for preview.");
+});
+
+["tryonSize", "tryonX", "tryonY", "tryonOpacity"].forEach((id) => {
+  $("#" + id).addEventListener("input", updateTryOnOverlay);
+});
+
+$("#tryonReset").addEventListener("click", () => {
+  $("#tryonSize").value = 40;
+  $("#tryonX").value = 50;
+  $("#tryonY").value = 50;
+  $("#tryonOpacity").value = 90;
+  updateTryOnOverlay();
+});
+
+$("#tryonCategory").addEventListener("change", (event) => {
+  const defaults = { clothing: 55, glasses: 25, shoes: 30, watches: 20, bags: 35, accessories: 25 };
+  $("#tryonSize").value = defaults[event.target.value] || 40;
+  updateTryOnOverlay();
+});
+
+/* Drag the product overlay with mouse or touch */
+tryonProductPhoto.addEventListener("pointerdown", (event) => {
+  if (tryonProductPhoto.classList.contains("hidden")) return;
+  event.preventDefault();
+  tryonProductPhoto.setPointerCapture(event.pointerId);
+  const preview = $("#tryonPreview");
+  const bounds = preview.getBoundingClientRect();
+
+  const move = (moveEvent) => {
+    const x = ((moveEvent.clientX - bounds.left) / bounds.width) * 100;
+    const y = ((moveEvent.clientY - bounds.top) / bounds.height) * 100;
+    $("#tryonX").value = Math.max(0, Math.min(100, x));
+    $("#tryonY").value = Math.max(0, Math.min(100, y));
+    updateTryOnOverlay();
+  };
+  const stop = () => {
+    tryonProductPhoto.removeEventListener("pointermove", move);
+    tryonProductPhoto.removeEventListener("pointerup", stop);
+    tryonProductPhoto.removeEventListener("pointercancel", stop);
+  };
+  tryonProductPhoto.addEventListener("pointermove", move);
+  tryonProductPhoto.addEventListener("pointerup", stop);
+  tryonProductPhoto.addEventListener("pointercancel", stop);
+});
+
+/* Download a flattened preview image */
+$("#tryonDownload").addEventListener("click", async () => {
+  if (!tryonUserPhoto.src || tryonUserPhoto.classList.contains("hidden")) {
+    toast("Upload your photo before downloading a preview.");
+    return;
+  }
+  if (!tryonCurrentProduct) return;
+
+  try {
+    const canvas = document.createElement("canvas");
+    const width = tryonUserPhoto.naturalWidth;
+    const height = tryonUserPhoto.naturalHeight;
+    if (!width || !height) throw new Error("Your photo is not ready yet.");
+
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+
+    const scale = Math.min(width / tryonUserPhoto.clientWidth, height / tryonUserPhoto.clientHeight);
+    const displayW = tryonUserPhoto.clientWidth;
+    const displayH = tryonUserPhoto.clientHeight;
+    const imageScale = Math.min(displayW / width, displayH / height);
+    const drawnW = width * imageScale;
+    const drawnH = height * imageScale;
+    const offsetX = (displayW - drawnW) / 2;
+    const offsetY = (displayH - drawnH) / 2;
+
+    context.drawImage(tryonUserPhoto, 0, 0, width, height);
+
+    const previewBounds = $("#tryonPreview").getBoundingClientRect();
+    const overlayBounds = tryonProductPhoto.getBoundingClientRect();
+    const leftPct = (overlayBounds.left - previewBounds.left) / previewBounds.width;
+    const topPct = (overlayBounds.top - previewBounds.top) / previewBounds.height;
+    const overlayWidthPct = overlayBounds.width / previewBounds.width;
+    const overlayHeightPct = overlayBounds.height / previewBounds.height;
+
+    const photoBox = {
+      left: offsetX, top: offsetY, width: drawnW, height: drawnH
+    };
+    const x = (leftPct * displayW - photoBox.left) / imageScale;
+    const y = (topPct * displayH - photoBox.top) / imageScale;
+    const w = (overlayWidthPct * displayW) / imageScale;
+    const h = (overlayHeightPct * displayH) / imageScale;
+
+    const productImage = new Image();
+    productImage.crossOrigin = "anonymous";
+    productImage.src = tryonProductPhoto.src;
+    await new Promise((resolve, reject) => {
+      productImage.onload = resolve;
+      productImage.onerror = () => reject(new Error("The product image cannot be exported. It may block downloads from another website."));
+    });
+
+    context.globalAlpha = Number($("#tryonOpacity").value) / 100;
+    context.drawImage(productImage, x, y, w, h);
+    context.globalAlpha = 1;
+
+    const link = document.createElement("a");
+    link.download = "nara-virtual-try-on.png";
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+    toast("Preview downloaded.");
+  } catch (error) {
+    toast(error.message || "Unable to download this preview.");
+  }
+});
+
+window.addEventListener("beforeunload", () => {
+  if (tryonPhotoURL) URL.revokeObjectURL(tryonPhotoURL);
+});
 
 (async () => {
   try {
@@ -527,6 +725,7 @@ $("#adminOrders").onclick = async (event) => {
     // No signed-in session is normal for visitors.
   }
 })();
+
 
 
 
