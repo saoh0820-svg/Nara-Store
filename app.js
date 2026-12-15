@@ -327,8 +327,7 @@ $("#cartBtn").onclick = () => { renderCart(); openShade("cartShade"); };
 $("#userCartBtn").onclick = () => { renderCart(); openShade("cartShade"); };
 $("#accountBtn").onclick = async () => {
   if (user) {
-    if (user.role === "admin") await openAdmin();
-    else await openUserDashboard();
+    await openUserDashboard();
     return;
   }
   authMode = "login";
@@ -395,10 +394,9 @@ $("#authForm").onsubmit = async (event) => {
     }
     user = result.user;
     closeShade("authShade");
-    $("#accountBtn").textContent = user.role === "admin" ? "Admin dashboard" : "My account";
+    $("#accountBtn").textContent = "My account";
     toast("Welcome, " + user.email);
-    if (user.role === "admin") await openAdmin();
-    else await openUserDashboard();
+    await openUserDashboard();
   } catch (error) {
     if (error.code === "EMAIL_NOT_VERIFIED" || (authMode === "register" && error.email)) {
       showVerification(error.email || email, error.message);
@@ -418,10 +416,9 @@ $("#verificationForm").onsubmit = async (event) => {
     });
     user = result.user;
     closeShade("authShade");
-    $("#accountBtn").textContent = user.role === "admin" ? "Admin dashboard" : "My account";
+    $("#accountBtn").textContent = "My account";
     toast("Email verified. Welcome to Nara!");
-    if (user.role === "admin") await openAdmin();
-    else await openUserDashboard();
+    await openUserDashboard();
   } catch (error) { $("#authMessage").textContent = error.message; }
 };
 
@@ -523,10 +520,12 @@ $("#adminOrders").onclick = async (event) => {
   try {
     const result = await api("/api/auth/me");
     user = result.user;
-    $("#accountBtn").textContent = user.role === "admin" ? "Admin dashboard" : "My account";
-    if (user.role === "admin") await openAdmin();
-    else await openUserDashboard();
+    $("#accountBtn").textContent = "My account";
+    await openUserDashboard();
   } catch {
     // No signed-in session is normal for visitors.
   }
 })();
+
+
+
