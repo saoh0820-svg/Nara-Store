@@ -56,8 +56,8 @@ nav a:hover { color: var(--bronze); }
 .product-desc { font-size: 11px; color: var(--muted); min-height: 30px; line-height: 1.5; }
 .product-bottom { display: flex; justify-content: space-between; align-items: center; margin-top: 15px; gap: 10px; flex-wrap: wrap; }
 .price { font-size: 13px; font-weight: 700; }
-.add, .tryon-trigger { border: 0; background: var(--ink); color: white; padding: 10px 13px; font-size: 10px; }
-.add:hover, .tryon-trigger:hover { background: var(--bronze); }
+.add { border: 0; background: var(--ink); color: white; padding: 10px 13px; font-size: 10px; }
+.add:hover { background: var(--bronze); }
 
 /* OUR STORY */
 .story { background: #efede7; padding: 55px 6%; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 50px; }
@@ -172,26 +172,6 @@ label input, label select, label textarea { display: block; width: 100%; padding
 .flex-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .w-full { width: 100%; }
 
-/* NARA VIRTUAL TRY-ON */
-.tryon-shade { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(20,19,17,.72); padding: 20px; overflow-y: auto; }
-.tryon-shade.open { display: flex; justify-content: center; align-items: center; }
-.tryon-modal { width: min(1050px,100%); max-height: 95vh; overflow-y: auto; background: #fff; padding: 25px; border-radius: 14px; }
-.tryon-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; margin-bottom: 20px; }
-.tryon-header h2 { font: 500 30px 'Playfair Display',serif; margin: 6px 0; }
-.tryon-layout { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(250px,.8fr); gap: 25px; }
-.tryon-preview { position: relative; min-height: 450px; overflow: hidden; background: #f0eee9; border: 1px solid var(--line); display: flex; justify-content: center; align-items: center; }
-.tryon-placeholder { display: flex; flex-direction: column; gap: 8px; text-align: center; color: var(--muted); padding: 20px; font-size: 13px; }
-.tryon-placeholder strong { color: var(--ink); font-size: 16px; }
-.tryon-user-photo { position: absolute; width: 100%; height: 100%; inset: 0; object-fit: contain; }
-.tryon-product-photo { position: absolute; z-index: 2; width: 40%; max-height: 80%; object-fit: contain; left: 50%; top: 50%; transform: translate(-50%,-50%); cursor: grab; touch-action: none; user-select: none; }
-.tryon-product-photo:active { cursor: grabbing; }
-.tryon-controls { min-width: 0; }
-.tryon-controls label { margin: 14px 0; font-size: 12px; color: var(--ink); }
-.tryon-controls input[type="file"], .tryon-controls select { display: block; width: 100%; margin-top: 8px; padding: 10px; border: 1px solid var(--line); background: white; }
-.tryon-controls input[type="range"] { display: block; width: 100%; margin-top: 12px; accent-color: var(--green); }
-.tryon-actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 22px; }
-.tryon-disclaimer { border-top: 1px solid var(--line); padding-top: 15px; margin-top: 20px; }
-.tryon-trigger { margin-left: 5px; }
 @media(max-width:850px) {
   .hero { grid-template-columns: 1fr; gap: 20px; }
   .hero-photo { height: 360px; }
@@ -202,11 +182,6 @@ label input, label select, label textarea { display: block; width: 100%; padding
   .admin-content { margin: 30px auto; }
 }
 @media(max-width:700px) {
-  .tryon-shade { padding: 8px; }
-  .tryon-modal { padding: 16px; max-height: 98vh; }
-  .tryon-layout { grid-template-columns: 1fr; }
-  .tryon-preview { min-height: 350px; }
-  .tryon-header h2 { font-size: 25px; }
 }
 @media(max-width:640px) {
   .user-nav { align-items: flex-start; flex-direction: column; }
@@ -232,7 +207,7 @@ label input, label select, label textarea { display: block; width: 100%; padding
   .product img { height: 165px; }
   .product-meta h3 { font-size: 17px; }
   .product-desc { font-size: 10px; }
-  .add, .tryon-trigger { padding: 9px 8px; }
+  .add { padding: 9px 8px; }
   .story { padding: 35px 6%; }
   footer { flex-wrap: wrap; }
   .metrics { grid-template-columns: 1fr; }
